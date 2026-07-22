@@ -1,0 +1,29 @@
+{
+  "name": "mexc-perps-risk-toolkit",
+  "version": "0.1.0",
+  "description": "Read-only risk toolkit for MEXC USDT-M perpetual futures: position sizing, liquidation, safety ratio, and a trade journal. Never places, modifies, or cancels orders.",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ejs": "^3.1.10",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.5"
+  },
+  "keywords": [
+    "mexc",
+    "perpetuals",
+    "risk-management",
+    "position-sizing",
+    "liquidation",
+    "trade-journal"
+  ],
+  "license": "MIT"
+}

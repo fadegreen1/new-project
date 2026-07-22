@@ -1,0 +1,95 @@
+<%- include('../partials/header') %>
+  <% var e = entry || {}; var isEdit = !!entry; %>
+  <h1><%= isEdit ? 'Edit trade' : 'New trade' %></h1>
+
+  <form id="journalForm" class="card" autocomplete="off">
+    <div class="grid">
+      <div class="field">
+        <label for="date">Date</label>
+        <input id="date" name="date" type="date"
+          value="<%= e.date ? new Date(e.date).toISOString().slice(0,10) : new Date().toISOString().slice(0,10) %>">
+      </div>
+      <div class="field">
+        <label for="symbol">Symbol</label>
+        <input id="symbol" name="symbol" value="<%= e.symbol || 'BTC_USDT' %>">
+      </div>
+      <div class="field">
+        <label for="side">Side</label>
+        <select id="side" name="side">
+          <option value="long" <%= e.side === 'long' ? 'selected' : '' %>>Long</option>
+          <option value="short" <%= e.side === 'short' ? 'selected' : '' %>>Short</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="leverage">Leverage</label>
+        <input id="leverage" name="leverage" type="number" step="any" value="<%= e.leverage != null ? e.leverage : '' %>">
+      </div>
+      <div class="field">
+        <label for="entry">Entry</label>
+        <input id="entry" name="entry" type="number" step="any" value="<%= e.entry != null ? e.entry : '' %>">
+      </div>
+      <div class="field">
+        <label for="stop">Stop</label>
+        <input id="stop" name="stop" type="number" step="any" value="<%= e.stop != null ? e.stop : '' %>">
+      </div>
+      <div class="field">
+        <label for="size">Size (quantity)</label>
+        <input id="size" name="size" type="number" step="any" value="<%= e.size != null ? e.size : '' %>">
+      </div>
+      <div class="field">
+        <label for="exit">Exit (blank = open)</label>
+        <input id="exit" name="exit" type="number" step="any" value="<%= e.exit != null ? e.exit : '' %>">
+      </div>
+      <div class="field">
+        <label for="pnl">PnL (blank = open)</label>
+        <input id="pnl" name="pnl" type="number" step="any" value="<%= e.pnl != null ? e.pnl : '' %>">
+      </div>
+      <div class="field">
+        <label for="plannedRR">Planned R:R</label>
+        <input id="plannedRR" name="plannedRR" type="number" step="any" value="<%= e.plannedRR != null ? e.plannedRR : '' %>">
+      </div>
+      <div class="field">
+        <label for="setupName">Setup name</label>
+        <input id="setupName" name="setupName" value="<%= e.setupName || '' %>">
+      </div>
+      <div class="field">
+        <label for="convictionSource">Conviction source</label>
+        <select id="convictionSource" name="convictionSource">
+          <option value="own" <%= e.convictionSource === 'own' ? 'selected' : '' %>>Own</option>
+          <option value="borrowed" <%= e.convictionSource === 'borrowed' ? 'selected' : '' %>>Borrowed</option>
+          <option value="social" <%= e.convictionSource === 'social' ? 'selected' : '' %>>Social</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="emotionalState">Emotional state</label>
+        <input id="emotionalState" name="emotionalState" value="<%= e.emotionalState || '' %>">
+      </div>
+      <div class="field">
+        <label for="followedPlan">Followed plan?</label>
+        <select id="followedPlan" name="followedPlan">
+          <option value="" <%= e.followedPlan == null ? 'selected' : '' %>>—</option>
+          <option value="true" <%= e.followedPlan === true ? 'selected' : '' %>>Yes</option>
+          <option value="false" <%= e.followedPlan === false ? 'selected' : '' %>>No</option>
+        </select>
+      </div>
+    </div>
+    <div class="field" style="margin-top:12px;">
+      <label for="notes">Notes</label>
+      <input id="notes" name="notes" value="<%= e.notes || '' %>">
+    </div>
+
+    <div id="jError" class="error-box hidden" style="margin-top:12px;"></div>
+    <div class="btn-row">
+      <button type="submit" class="btn"><%= isEdit ? 'Save changes' : 'Add trade' %></button>
+      <a class="btn secondary" href="/journal">Cancel</a>
+      <% if (isEdit) { %>
+        <button type="button" id="deleteBtn" class="btn danger">Delete</button>
+      <% } %>
+    </div>
+  </form>
+
+  <script>
+    window.__ENTRY_ID__ = <%- isEdit ? JSON.stringify(String(entry._id)) : 'null' %>;
+  </script>
+  <script src="/static/js/journal.js"></script>
+<%- include('../partials/footer') %>

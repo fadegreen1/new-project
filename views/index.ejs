@@ -1,0 +1,104 @@
+<%- include('partials/header') %>
+
+  <h1>Position &amp; Risk Calculator</h1>
+  <p class="sub">Size by risk, check liquidation, and see how close it sits to your stop — one calculation, updated live.</p>
+
+  <form id="riskForm" class="card" autocomplete="off">
+    <div class="grid">
+      <div class="field">
+        <label for="symbol">Symbol</label>
+        <input id="symbol" name="symbol" value="BTC_USDT" inputmode="text">
+        <div class="hint">MEXC contract, e.g. BTC_USDT</div>
+      </div>
+      <div class="field">
+        <label>Side</label>
+        <div class="seg">
+          <label><input type="radio" name="side" value="long" checked><span>Long</span></label>
+          <label><input type="radio" name="side" value="short"><span>Short</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="balance">Account balance (USDT)</label>
+        <input id="balance" name="balance" type="number" inputmode="decimal" step="any" value="10000">
+      </div>
+      <div class="field">
+        <label for="riskPct">Risk per trade (%)</label>
+        <input id="riskPct" name="riskPct" type="number" inputmode="decimal" step="any" value="1">
+        <div class="hint">Default 1%. Leverage never changes this.</div>
+      </div>
+
+      <div class="field">
+        <label for="entry">Entry price</label>
+        <input id="entry" name="entry" type="number" inputmode="decimal" step="any" value="60000">
+      </div>
+      <div class="field">
+        <label for="stop">Stop price</label>
+        <input id="stop" name="stop" type="number" inputmode="decimal" step="any" value="58000">
+      </div>
+
+      <div class="field">
+        <label for="leverage">Leverage (x)</label>
+        <input id="leverage" name="leverage" type="number" inputmode="decimal" step="any" value="10">
+      </div>
+      <div class="field">
+        <label for="marginMode">Margin mode</label>
+        <select id="marginMode" name="marginMode">
+          <option value="isolated" selected>Isolated</option>
+          <option value="cross">Cross (liq unsupported)</option>
+        </select>
+      </div>
+    </div>
+
+    <details class="collapsible" style="margin-top:10px;">
+      <summary>Advanced: manual MMR override (only used if MEXC is unreachable)</summary>
+      <div class="field" style="margin-top:10px; max-width:280px;">
+        <label for="mmrOverride">MMR as a fraction (e.g. 0.004 = 0.4%)</label>
+        <input id="mmrOverride" name="mmrOverride" type="number" inputmode="decimal" step="any" placeholder="leave blank to use MEXC">
+        <div class="hint">If MEXC's live/cached tiers are unavailable, this produces a clearly-labelled ESTIMATE with no safe/unsafe verdict.</div>
+      </div>
+    </details>
+  </form>
+
+  <div id="formError" class="error-box hidden"></div>
+
+  <!-- Module 3: Safety ratio — displayed most prominently -->
+  <div id="safetyCard" class="card">
+    <h2>Safety check <span id="safetyTag"></span></h2>
+    <div id="safety" class="safety">
+      <div class="ratio" id="safetyRatio">—</div>
+      <div class="verdict" id="safetyVerdict">Enter values to evaluate</div>
+      <div class="explain" id="safetyExplain"></div>
+    </div>
+    <div id="safetyWarning" class="warning hidden"></div>
+    <div id="safetyNotice" class="notice hidden"></div>
+    <p class="mark-note" id="markNote"></p>
+  </div>
+
+  <!-- Module 2: Liquidation -->
+  <div id="liqCard" class="card">
+    <h2>Liquidation <span id="liqTag"></span></h2>
+    <div id="liqUnavailable" class="notice hidden"></div>
+    <div id="liqMetrics" class="metrics">
+      <div class="metric"><div class="k">Liquidation price</div><div class="v" id="liqPrice">—</div></div>
+      <div class="metric"><div class="k">Buffered liq (0.5%)</div><div class="v" id="liqBuffered">—</div></div>
+      <div class="metric"><div class="k">Maintenance margin</div><div class="v" id="liqMmr">—</div></div>
+      <div class="metric"><div class="k">Risk tier</div><div class="v" id="liqTier">—</div></div>
+    </div>
+  </div>
+
+  <!-- Module 1: Position sizer -->
+  <div class="card">
+    <h2>Position size</h2>
+    <div class="metrics">
+      <div class="metric"><div class="k">Risk amount</div><div class="v" id="pRisk">—</div></div>
+      <div class="metric"><div class="k">Stop distance</div><div class="v" id="pStopDist">—</div></div>
+      <div class="metric"><div class="k">Notional</div><div class="v" id="pNotional">—</div></div>
+      <div class="metric"><div class="k">Quantity</div><div class="v" id="pQty">—</div></div>
+      <div class="metric"><div class="k">Margin required</div><div class="v" id="pMargin">—</div></div>
+      <div class="metric"><div class="k">Effective leverage</div><div class="v" id="pLev">—</div></div>
+    </div>
+  </div>
+
+<%- include('partials/footer') %>
+<script src="/static/js/app.js"></script>

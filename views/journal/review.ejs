@@ -1,0 +1,50 @@
+<%- include('../partials/header') %>
+  <%
+    function pctOrDash(v) { return v == null ? '—' : (v * 100).toFixed(1) + '%'; }
+    function money(v) { return v == null ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 }); }
+    var o = review.overall;
+  %>
+  <h1>Journal Review</h1>
+  <p class="sub"><%= review.closedTrades %> closed trades · <%= review.openTrades %> open</p>
+
+  <div class="card">
+    <h2>Overall</h2>
+    <div class="metrics">
+      <div class="metric"><div class="k">Win rate</div><div class="v"><%= pctOrDash(o.winRate) %></div></div>
+      <div class="metric"><div class="k">Avg win</div><div class="v pnl-pos"><%= money(o.avgWin) %></div></div>
+      <div class="metric"><div class="k">Avg loss</div><div class="v pnl-neg"><%= money(o.avgLoss) %></div></div>
+      <div class="metric"><div class="k">Expectancy / trade</div>
+        <div class="v <%= o.expectancy == null ? '' : (o.expectancy >= 0 ? 'pnl-pos' : 'pnl-neg') %>"><%= money(o.expectancy) %></div>
+      </div>
+      <div class="metric"><div class="k">Wins / Losses</div><div class="v"><%= o.wins %> / <%= o.losses %></div></div>
+      <div class="metric"><div class="k">Total PnL</div>
+        <div class="v <%= o.totalPnl >= 0 ? 'pnl-pos' : 'pnl-neg' %>"><%= money(o.totalPnl) %></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Win rate by conviction source</h2>
+    <p class="sub">Does trading your own ideas beat borrowed or social ones?</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Source</th><th>Trades</th><th>Win rate</th><th>Expectancy</th><th>Total PnL</th></tr>
+        </thead>
+        <tbody>
+          <% ['own','borrowed','social'].forEach(function (src) { var s = review.byConvictionSource[src]; %>
+            <tr>
+              <td><%= src %></td>
+              <td><%= s.count %></td>
+              <td><%= pctOrDash(s.winRate) %></td>
+              <td class="<%= s.expectancy == null ? '' : (s.expectancy >= 0 ? 'pnl-pos' : 'pnl-neg') %>"><%= money(s.expectancy) %></td>
+              <td class="<%= s.totalPnl >= 0 ? 'pnl-pos' : 'pnl-neg' %>"><%= money(s.totalPnl) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="btn-row"><a class="btn secondary" href="/journal">Back to journal</a></div>
+<%- include('../partials/footer') %>

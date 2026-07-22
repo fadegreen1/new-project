@@ -1,0 +1,43 @@
+<%- include('../partials/header') %>
+  <h1>Trade Journal</h1>
+  <p class="sub">Log trades with the behavioural context that actually moves your edge.</p>
+
+  <div class="btn-row">
+    <a class="btn" href="/journal/new">+ New trade</a>
+    <a class="btn secondary" href="/journal/review">View review</a>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <% if (!entries.length) { %>
+      <p class="sub" style="margin:0;">No trades logged yet.</p>
+    <% } else { %>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Exit</th>
+              <th>PnL</th><th>Conv.</th><th>Plan?</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% entries.forEach(function (e) { %>
+              <tr>
+                <td><%= new Date(e.date).toISOString().slice(0,10) %></td>
+                <td><%= e.symbol %></td>
+                <td><%= e.side %></td>
+                <td><%= e.entry %></td>
+                <td><%= e.exit == null ? '—' : e.exit %></td>
+                <td class="<%= e.pnl == null ? '' : (e.pnl >= 0 ? 'pnl-pos' : 'pnl-neg') %>">
+                  <%= e.pnl == null ? 'open' : e.pnl %>
+                </td>
+                <td><%= e.convictionSource %></td>
+                <td><%= e.followedPlan == null ? '—' : (e.followedPlan ? 'yes' : 'no') %></td>
+                <td><a href="/journal/<%= e._id %>/edit">edit</a></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+<%- include('../partials/footer') %>

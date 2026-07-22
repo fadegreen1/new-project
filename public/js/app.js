@@ -1,0 +1,201 @@
+'use strict';
+
+// Live recompute: debounce input, POST the single shared form to /api/calc,
+// render sizer + liquidation + safety together. One calculation, one source
+// of truth (the server). All math lives server-side so formulas are never
+// duplicated or allowed to drift.
+
+(function () {
+  var form = document.getElementById('riskForm');
+  if (!form) return;
+
+  var els = {
+    formError: document.getElementById('formError'),
+    // safety
+    safetyCard: document.getElementById('safetyCard'),
+    safety: document.getElementById('safety'),
+    safetyRatio: document.getElementById('safetyRatio'),
+    safetyVerdict: document.getElementById('safetyVerdict'),
+    safetyExplain: document.getElementById('safetyExplain'),
+    safetyWarning: document.getElementById('safetyWarning'),
+    safetyNotice: document.getElementById('safetyNotice'),
+    safetyTag: document.getElementById('safetyTag'),
+    markNote: document.getElementById('markNote'),
+    // liq
+    liqTag: document.getElementById('liqTag'),
+    liqUnavailable: document.getElementById('liqUnavailable'),
+    liqMetrics: document.getElementById('liqMetrics'),
+    liqPrice: document.getElementById('liqPrice'),
+    liqBuffered: document.getElementById('liqBuffered'),
+    liqMmr: document.getElementById('liqMmr'),
+    liqTier: document.getElementById('liqTier'),
+    // sizer
+    pRisk: document.getElementById('pRisk'),
+    pStopDist: document.getElementById('pStopDist'),
+    pNotional: document.getElementById('pNotional'),
+    pQty: document.getElementById('pQty'),
+    pMargin: document.getElementById('pMargin'),
+    pLev: document.getElementById('pLev'),
+  };
+
+  var timer = null;
+  var seq = 0;
+
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(run, 250);
+  }
+
+  form.addEventListener('input', schedule);
+  form.addEventListener('change', schedule);
+
+  function run() {
+    var data = Object.fromEntries(new FormData(form).entries());
+    var mySeq = ++seq;
+    fetch('/api/calc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+      .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+      .then(function (res) {
+        if (mySeq !== seq) return; // a newer request superseded this one
+        if (!res.body.ok) { showError(res.body.error, res.body.details); return; }
+        clearError();
+        render(res.body.result);
+      })
+      .catch(function () {
+        if (mySeq !== seq) return;
+        showError('Network error while calculating.');
+      });
+  }
+
+  function render(r) {
+    renderSizer(r.sizer, r.input);
+    renderLiquidation(r.liquidation);
+    renderSafety(r);
+    els.markNote.textContent = r.notes.markPriceWarning;
+  }
+
+  function renderSizer(s, input) {
+    els.pRisk.textContent = money(s.riskAmount);
+    els.pStopDist.textContent = pct(s.stopDistance);
+    els.pNotional.textContent = money(s.notional);
+    els.pQty.textContent = num(s.quantity, 6);
+    els.pMargin.textContent = money(s.margin);
+    els.pLev.textContent = input.leverage + '×';
+  }
+
+  function renderLiquidation(liq) {
+    if (liq.available) {
+      show(els.liqMetrics); hide(els.liqUnavailable);
+      els.liqPrice.textContent = money(liq.price);
+      els.liqBuffered.textContent = money(liq.bufferedPrice);
+      els.liqMmr.textContent = pct(liq.mmr, 3);
+      els.liqTier.textContent = tierLabel(liq);
+      els.liqTag.innerHTML = liqTag(liq);
+    } else {
+      hide(els.liqMetrics); show(els.liqUnavailable);
+      els.liqUnavailable.textContent = liq.message || 'Liquidation unavailable.';
+      els.liqTag.innerHTML = liq.status === 'cross-unsupported'
+        ? '<span class="tag">cross</span>'
+        : '<span class="tag stale">unavailable</span>';
+    }
+  }
+
+  function renderSafety(r) {
+    var s = r.safety;
+    var liq = r.liquidation;
+
+    // Reset classes/messages.
+    els.safety.className = 'safety';
+    hide(els.safetyWarning); hide(els.safetyNotice);
+    els.safetyTag.innerHTML = '';
+
+    if (!s.available) {
+      els.safetyRatio.textContent = '—';
+      els.safetyVerdict.textContent = liq.status === 'cross-unsupported'
+        ? 'Cross margin — not evaluated'
+        : 'Liquidation data needed';
+      els.safetyExplain.textContent = s.message || '';
+      return;
+    }
+
+    var ratioText = s.ratio.toFixed(2);
+
+    if (s.verdictSuppressed) {
+      // Manual estimate: amber, no safe/unsafe verdict, ratio marked estimated.
+      els.safety.classList.add('estimate');
+      els.safetyRatio.innerHTML = '~' + ratioText + ' <small>(estimated)</small>';
+      els.safetyVerdict.textContent = 'ESTIMATE — verdict withheld';
+      els.safetyExplain.textContent = s.message || '';
+      els.safetyTag.innerHTML = '<span class="tag est">estimate</span>';
+      show(els.safetyNotice);
+      els.safetyNotice.textContent = liq.message || 'MMR entered manually — not from MEXC.';
+      return;
+    }
+
+    els.safetyRatio.innerHTML = ratioText + ' <small>×</small>';
+    els.safetyExplain.textContent =
+      'Liquidation is ' + ratioText + '× as far from entry as your stop (after a 0.5% fee/funding buffer). Aim for ≥ ' + s.threshold + '×.';
+
+    if (s.safe) {
+      els.safety.classList.add('safe');
+      els.safetyVerdict.textContent = 'SAFE — liquidation is comfortably beyond the stop';
+    } else {
+      els.safety.classList.add('unsafe');
+      els.safetyVerdict.textContent = 'TOO CLOSE — liquidation sits near your stop';
+      show(els.safetyWarning);
+      els.safetyWarning.innerHTML =
+        '<strong>Liquidation is too close to your stop.</strong> Reduce leverage or add margin. ' +
+        'Do <em>not</em> widen your stop — that just moves the stop toward liquidation while increasing your loss.';
+    }
+
+    // Stale-cache note (real data, just old): informational amber, verdict stands.
+    if (liq.tierStatus === 'stale' && liq.message) {
+      show(els.safetyNotice);
+      els.safetyNotice.textContent = liq.message;
+    }
+  }
+
+  // --- helpers ---
+  function liqTag(liq) {
+    if (liq.estimate) return '<span class="tag est">estimate</span>';
+    if (liq.tierStatus === 'live') return '<span class="tag live">live MEXC</span>';
+    if (liq.tierStatus === 'stale') return '<span class="tag stale">cached (stale)</span>';
+    if (liq.tierStatus === 'cached-fresh') return '<span class="tag">cached</span>';
+    return '';
+  }
+  function tierLabel(liq) {
+    if (!liq.tier) return '—';
+    var base = 'Tier ' + liq.tier.level + (liq.tier.tiered ? '' : ' (flat MMR)');
+    if (liq.tier.beyondMaxTier) base += ' — above max tier';
+    return base;
+  }
+
+  function money(n) {
+    if (n == null || !isFinite(n)) return '—';
+    var abs = Math.abs(n);
+    var dp = abs >= 1000 ? 2 : abs >= 1 ? 2 : 6;
+    return n.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  }
+  function num(n, dp) {
+    if (n == null || !isFinite(n)) return '—';
+    return n.toLocaleString(undefined, { maximumFractionDigits: dp || 4 });
+  }
+  function pct(n, dp) {
+    if (n == null || !isFinite(n)) return '—';
+    return (n * 100).toFixed(dp == null ? 2 : dp) + '%';
+  }
+
+  function show(el) { el.classList.remove('hidden'); }
+  function hide(el) { el.classList.add('hidden'); }
+  function showError(msg, details) {
+    els.formError.classList.remove('hidden');
+    els.formError.textContent = (details && details.length ? details.join('; ') : msg) || 'Invalid input.';
+  }
+  function clearError() { els.formError.classList.add('hidden'); }
+
+  // Initial compute on load.
+  run();
+})();

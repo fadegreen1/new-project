@@ -1,0 +1,13 @@
+<%- include('../partials/header') %>
+  <h1>Trade Journal</h1>
+  <div class="card">
+    <div class="error-box">
+      The trade journal needs MongoDB, which is not currently connected.
+      Set <code>MONGODB_URI</code> and ensure the database is reachable, then reload.
+    </div>
+    <p class="sub" style="margin-top:12px;">
+      The position sizer, liquidation, and safety calculator do not need a database
+      and keep working — <a href="/">go to the calculator</a>.
+    </p>
+  </div>
+<%- include('../partials/footer') %>
