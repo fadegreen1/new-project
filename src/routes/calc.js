@@ -3,6 +3,46 @@
 const express = require('express');
 const router = express.Router();
 const { evaluate } = require('../services/riskService');
+const { fetchContractDetail, buildTierTable, selectMmr } = require('../lib/mexcClient');
+
+/**
+ * GET /api/mexc-check?symbol=BTC_USDT — browser-viewable diagnostic.
+ * Confirms the live MEXC fetch works and the tier ladder reconstructs, so the
+ * parser can be verified from a phone with no terminal. Read-only.
+ */
+router.get('/mexc-check', async (req, res) => {
+  const symbol = String(req.query.symbol || 'BTC_USDT').toUpperCase();
+  try {
+    const detail = await fetchContractDetail(symbol);
+    const rawFields = {};
+    for (const f of [
+      'symbol', 'maintenanceMarginRate', 'contractSize',
+      'riskBaseVol', 'riskIncrVol', 'riskIncrMmr', 'riskIncrImr', 'riskLevelLimit',
+    ]) {
+      rawFields[f] = detail[f];
+    }
+    const table = buildTierTable(detail);
+    const price = Number(detail.fairPrice || detail.lastPrice || detail.indexPrice) || 60000;
+    const sample = selectMmr(table, 3000, price);
+    res.json({
+      ok: true,
+      symbol,
+      rawFields,
+      note: 'If any rawFields value is null/undefined, MEXC renamed a field — send this JSON back for a one-line parser fix.',
+      tiered: table.tiered,
+      contractSize: table.contractSize,
+      tiers: table.tiers.map((t) => ({ level: t.level, maxVol: t.maxVol === Infinity ? null : t.maxVol, mmr: t.mmr })),
+      sampleSelection: { atPrice: price, notional: 3000, tier: sample.level, mmr: sample.mmr },
+    });
+  } catch (err) {
+    res.status(err.code === 'MEXC_UNAVAILABLE' ? 502 : 400).json({
+      ok: false,
+      symbol,
+      error: err.message,
+      hint: 'On a normal internet connection this endpoint is public. A failure here usually means the host network blocks contract.mexc.com.',
+    });
+  }
+});
 
 /**
  * POST /api/calc — run modules 1-3 for one set of inputs.

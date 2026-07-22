@@ -84,6 +84,26 @@ clear message.
 > `contract.mexc.com`. In restricted environments the fail-loud / cached /
 > manual-override paths above apply.
 
+## Deploy from a browser (no terminal — works from mobile)
+
+This is a long-running Express server, so use **Render** (not Vercel, which is
+for serverless functions).
+
+1. Push this branch to GitHub (already done if you're reading this there).
+2. Go to [render.com](https://render.com) → sign in with GitHub → **New →
+   Blueprint** → pick this repo. Render reads `render.yaml`, builds, and starts
+   it, then gives you a public URL.
+3. The calculator (modules 1–3) works immediately with **live** MEXC data —
+   Render's servers can reach `contract.mexc.com`.
+4. (Optional, for the journal) create a free **MongoDB Atlas** cluster, copy its
+   connection string, and paste it into the Render service's `MONGODB_URI`
+   environment variable → redeploy.
+
+**Verify the live MEXC fetch from your phone:** visit
+`https://YOUR-APP.onrender.com/api/mexc-check?symbol=BTC_USDT`. It returns the
+raw MEXC fields and the reconstructed tier ladder. If any field is `null`, MEXC
+renamed it — send that JSON for a one-line parser fix.
+
 ## Tests
 
 ```bash

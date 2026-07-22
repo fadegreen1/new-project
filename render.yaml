@@ -1,0 +1,25 @@
+# Render Blueprint — deploys the toolkit as a web service with no terminal.
+# In Render: New > Blueprint > connect this repo. Render reads this file,
+# builds, and runs it. Set MONGODB_URI in the dashboard (from MongoDB Atlas)
+# to enable the journal; the calculator works without it.
+services:
+  - type: web
+    name: mexc-perps-risk-toolkit
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # MEXC public endpoints (no auth). Defaults are fine; override if needed.
+      - key: MEXC_CONTRACT_DETAIL_URL
+        value: https://contract.mexc.com/api/v1/contract/detail
+      - key: MEXC_TIER_TTL_MS
+        value: "3600000"
+      # Set this in the Render dashboard to a MongoDB Atlas connection string
+      # to enable the trade journal. Left unset, the calculator still runs.
+      - key: MONGODB_URI
+        sync: false
