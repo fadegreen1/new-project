@@ -49,11 +49,37 @@ app.use((req, res) => {
 
 const PORT = process.env.PORT || 3000;
 
+// Optional built-in scheduler: scan and push Telegram alerts on a timer, with
+// no external pinger. It only runs while the process is awake, so on a sleeping
+// free-tier service it covers the times the app is up; for true 24/7 coverage
+// the service must stay awake (paid tier) or be woken periodically.
+function startScheduler() {
+  const ms = Number(process.env.SCAN_INTERVAL_MS) || 0;
+  if (!(ms >= 60000)) return; // disabled unless set to >= 60s
+  const { runAlerts } = require('./src/services/alertService');
+  let running = false;
+  const tick = async () => {
+    if (running) return; // never overlap runs
+    running = true;
+    try {
+      const s = await runAlerts({});
+      if (s.sent) console.log(`[scheduler] pushed ${s.newSignals} new signal(s)`);
+    } catch (e) {
+      console.warn(`[scheduler] scan failed: ${e.message}`);
+    } finally {
+      running = false;
+    }
+  };
+  setInterval(tick, ms);
+  console.log(`[scheduler] enabled — scanning every ${Math.round(ms / 1000)}s`);
+}
+
 async function start() {
   await connectDb(); // non-fatal if it fails; app runs degraded
   app.listen(PORT, () => {
     console.log(`MEXC Perps Risk Toolkit (READ-ONLY) listening on http://localhost:${PORT}`);
     console.log('This tool never places, modifies, or cancels orders.');
+    startScheduler();
   });
 }
 
