@@ -1,18 +1,47 @@
 'use strict';
 
-const { fetchKlines } = require('../lib/mexcClient');
+const { fetchKlines, fetchFundingRate, fetchTicker } = require('../lib/mexcClient');
 const { analyzeSetup } = require('../lib/setup');
+const { positioningAdjust } = require('../lib/positioning');
+const oiService = require('./oiService');
 
 const DEFAULT_WATCHLIST = ['BTC_USDT', 'ETH_USDT', 'SOL_USDT', 'XRP_USDT', 'DOGE_USDT'];
 
 /**
- * Scan a single symbol: fetch candles and produce a scored setup. Read-only.
- * @returns {Promise<object>} result with score, direction, signals, stop, etc.
+ * Scan a single symbol: candles -> scored setup, then adjusted by derivatives
+ * positioning (funding rate + open interest). Read-only. Positioning fetches
+ * are best-effort and never fail the scan.
+ * @returns {Promise<object>} result with score, direction, signals, positioning
  */
 async function scanSymbol(symbol, { interval = 'Min15', enabled } = {}) {
   const candles = await fetchKlines(symbol, { interval, limit: 200 });
   const analysis = analyzeSetup(candles, enabled ? { enabled } : undefined);
-  return { symbol: candles.symbol, interval, ...analysis };
+
+  const [funding, ticker] = await Promise.all([
+    fetchFundingRate(candles.symbol).catch(() => null),
+    fetchTicker(candles.symbol).catch(() => null),
+  ]);
+  const fundingRate = funding ? funding.fundingRate : null;
+  const pos = positioningAdjust({ fundingRate, direction: analysis.direction });
+  const openInterest = ticker ? ticker.openInterest : null;
+  const oiChangePct = await oiService.recordAndDelta(candles.symbol, openInterest).catch(() => null);
+
+  const score = Math.max(0, Math.min(100, Math.round(analysis.score + pos.adjust)));
+  const reasons = analysis.reasons.slice();
+  if (pos.note) reasons.push('Positioning: ' + pos.note);
+
+  const positioning = {
+    fundingRate,
+    fundingState: pos.funding.state,
+    fundingLevel: pos.funding.level,
+    note: pos.note,
+    squeezeRisk: pos.squeezeRisk,
+    scoreAdjust: pos.adjust,
+    openInterest,
+    oiChangePct,
+  };
+
+  return { symbol: candles.symbol, interval, ...analysis, score, positioning, reasons };
 }
 
 /**

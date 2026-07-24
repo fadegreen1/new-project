@@ -120,7 +120,39 @@ async function fetchTicker(symbol, { timeoutMs = 8000 } = {}) {
     lastPrice: num(data.lastPrice),
     markPrice: num(data.fairPrice),   // MEXC calls the mark price "fairPrice"
     indexPrice: num(data.indexPrice),
+    openInterest: num(data.holdVol),  // holdVol = open interest (contracts)
   };
+}
+
+/**
+ * Fetch the current funding rate for a symbol (public, no auth).
+ * Endpoint: GET /api/v1/contract/funding_rate/{symbol}
+ * Positive funding => longs pay shorts (long-crowded); negative => the reverse.
+ * @returns {Promise<{symbol:string, fundingRate:number|null, nextSettleTime:number|null}>}
+ */
+async function fetchFundingRate(symbol, { timeoutMs = 8000 } = {}) {
+  if (!symbol || typeof symbol !== 'string') throw badReq('symbol is required');
+  const sym = symbol.trim().toUpperCase();
+  const base = (DEFAULT_URL.split('/api/')[0]) || 'https://contract.mexc.com';
+  const target = `${base}/api/v1/contract/funding_rate/${encodeURIComponent(sym)}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(target, { signal: controller.signal, headers: { Accept: 'application/json' } });
+  } catch (e) {
+    throw upstream(`could not reach MEXC funding endpoint: ${e.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) throw upstream(`MEXC funding responded ${res.status}`);
+  let body;
+  try { body = await res.json(); } catch { throw upstream('MEXC funding response was not valid JSON'); }
+  if (body && body.success === false) throw upstream(`MEXC funding failure: ${body.message || body.code}`);
+  const d = body && body.data;
+  if (!d) throw upstream(`MEXC returned no funding rate for ${sym}`);
+  return { symbol: sym, fundingRate: num(d.fundingRate), nextSettleTime: num(d.nextSettleTime) };
 }
 
 /**
@@ -268,4 +300,4 @@ function upstream(msg) {
   return e;
 }
 
-module.exports = { fetchContractDetail, fetchTicker, fetchKlines, buildTierTable, selectMmr, DEFAULT_URL };
+module.exports = { fetchContractDetail, fetchTicker, fetchFundingRate, fetchKlines, buildTierTable, selectMmr, DEFAULT_URL };

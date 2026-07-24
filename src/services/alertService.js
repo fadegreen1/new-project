@@ -99,6 +99,11 @@ function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
       lines.push('');
       lines.push(`${icon} ${r.symbol}  ${fmtPrice(r.lastPrice)}  — score ${r.score}/100 ${r.direction}${ctx}`);
       lines.push(`  regime ${r.regime}${r.volumeConfirmed ? ' · vol✔' : ''}`);
+      if (r.positioning && r.positioning.fundingRate != null) {
+        const p = r.positioning;
+        lines.push(`  funding ${(p.fundingRate * 100).toFixed(3)}% (${p.fundingState} crowded${p.squeezeRisk ? ', ⚠ squeeze risk' : ''})`
+          + (p.oiChangePct != null ? ` · OI ${p.oiChangePct >= 0 ? '+' : ''}${p.oiChangePct}%` : ''));
+      }
       for (const s of r.signals) {
         const dir = s.direction === 'bullish' ? '↑' : s.direction === 'bearish' ? '↓' : '•';
         lines.push(`  ${dir} ${s.label}: ${s.detail}`);

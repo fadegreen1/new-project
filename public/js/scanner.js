@@ -63,9 +63,19 @@
     var ctx = r.counterTrend ? '<span class="tag stale">⚠ counter-trend</span>' :
               r.withTrend ? '<span class="tag live">with trend</span>' : '';
     var vol = r.volumeConfirmed ? '<span class="tag live">vol ✔</span>' : '';
+    var pos = r.positioning || {};
+    var squeeze = pos.squeezeRisk ? '<span class="tag stale">⚠ squeeze risk</span>' : '';
     var stopLine = r.suggestedStop != null
       ? '<div class="hint">Suggested stop ~' + fmtPrice(r.suggestedStop) + ' (1.5× ATR) · regime ' + esc(r.regime) + '</div>'
       : '<div class="hint">regime ' + esc(r.regime) + '</div>';
+
+    var posLine = '';
+    if (pos.fundingRate != null) {
+      posLine = '<div class="hint">Funding ' + (pos.fundingRate * 100).toFixed(3) + '% (' + esc(pos.fundingState) +
+        ' crowded, ' + esc(pos.fundingLevel) + ')' +
+        (pos.oiChangePct != null ? ' · OI ' + (pos.oiChangePct >= 0 ? '+' : '') + pos.oiChangePct + '%' : '') + '</div>';
+      if (pos.note) posLine += '<div class="hint">' + esc(pos.note) + '</div>';
+    }
 
     return '<div class="card">' +
       '<div class="scan-head">' +
@@ -73,9 +83,10 @@
         '<span class="score ' + scoreCls(r.score) + '">' + r.score + '<small>/100</small></span>' +
       '</div>' +
       '<p class="sub" style="margin:4px 0 8px;">' + fmtPrice(r.lastPrice) + ' · ' + esc(r.direction) +
-        ' ' + ctx + ' ' + vol + '</p>' +
+        ' ' + ctx + ' ' + vol + ' ' + squeeze + '</p>' +
       '<ul class="siglist">' + rows + '</ul>' +
       stopLine +
+      posLine +
       '<div class="btn-row"><a class="btn" href="' + link + '">Size this trade →</a></div>' +
       '</div>';
   }
