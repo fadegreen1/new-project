@@ -43,7 +43,33 @@ async function connectDb(uri = process.env.MONGODB_URI) {
 }
 
 function dbState() {
-  return { ...state, readyState: mongoose.connection.readyState };
+  // Never expose credentials. Redact user:pass from the URI before returning it
+  // (this object is served publicly via /api/health).
+  return {
+    connected: state.connected,
+    error: redactError(state.error),
+    host: redactUri(state.uri),
+    readyState: mongoose.connection.readyState,
+  };
+}
+
+// Turn "mongodb+srv://user:pass@host/db?..." into "mongodb+srv://***@host/db".
+function redactUri(uri) {
+  if (!uri || typeof uri !== 'string') return null;
+  try {
+    return uri
+      .replace(/\/\/[^@/]*@/, '//***@') // strip credentials
+      .replace(/[?].*$/, ''); // strip query string (may contain secrets)
+  } catch {
+    return null;
+  }
+}
+
+// Connection errors can echo the SRV host but not credentials; still, strip any
+// accidental credential-looking substring defensively.
+function redactError(err) {
+  if (!err) return null;
+  return String(err).replace(/\/\/[^@/\s]*@/, '//***@');
 }
 
 function isDbReady() {
