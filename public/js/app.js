@@ -196,6 +196,37 @@
   }
   function clearError() { els.formError.classList.add('hidden'); }
 
+  // --- Optional MEXC account connection (read-only) ---
+  var balanceBtn = document.getElementById('useMexcBalance');
+  var balanceMsg = document.getElementById('balanceMsg');
+
+  function initAccount() {
+    if (!balanceBtn) return;
+    fetch('/api/account/status')
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.configured) balanceBtn.classList.remove('hidden'); })
+      .catch(function () { /* account features simply stay hidden */ });
+  }
+
+  if (balanceBtn) {
+    balanceBtn.addEventListener('click', function () {
+      balanceMsg.textContent = 'Fetching balance from MEXC…';
+      fetch('/api/account/balance')
+        .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+        .then(function (res) {
+          if (!res.body.ok) { balanceMsg.textContent = '⚠ ' + res.body.error; return; }
+          var b = res.body.balance;
+          var val = b.availableBalance != null ? b.availableBalance : b.equity;
+          if (val == null) { balanceMsg.textContent = '⚠ No usable USDT balance returned.'; return; }
+          document.getElementById('balance').value = val;
+          balanceMsg.textContent = 'Loaded available USDT balance (' + val + ').';
+          schedule();
+        })
+        .catch(function () { balanceMsg.textContent = '⚠ Network error fetching balance.'; });
+    });
+  }
+
   // Initial compute on load.
+  initAccount();
   run();
 })();

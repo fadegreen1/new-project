@@ -27,6 +27,7 @@ app.get('/', (req, res) => {
 
 // --- API ---
 app.use('/api', require('./src/routes/calc'));
+app.use('/api/account', require('./src/routes/account'));
 app.use('/api/journal', require('./src/routes/journalApi'));
 app.use('/journal', require('./src/routes/journalPages'));
 
