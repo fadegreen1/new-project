@@ -27,18 +27,18 @@
     <h2>Win rate by conviction source</h2>
     <p class="sub">Does trading your own ideas beat borrowed or social ones?</p>
     <div class="table-wrap">
-      <table>
+      <table class="rtable">
         <thead>
           <tr><th>Source</th><th>Trades</th><th>Win rate</th><th>Expectancy</th><th>Total PnL</th></tr>
         </thead>
         <tbody>
           <% ['own','borrowed','social'].forEach(function (src) { var s = review.byConvictionSource[src]; %>
             <tr>
-              <td><%= src %></td>
-              <td><%= s.count %></td>
-              <td><%= pctOrDash(s.winRate) %></td>
-              <td class="<%= s.expectancy == null ? '' : (s.expectancy >= 0 ? 'pnl-pos' : 'pnl-neg') %>"><%= money(s.expectancy) %></td>
-              <td class="<%= s.totalPnl >= 0 ? 'pnl-pos' : 'pnl-neg' %>"><%= money(s.totalPnl) %></td>
+              <td data-label="Source"><%= src %></td>
+              <td data-label="Trades"><%= s.count %></td>
+              <td data-label="Win rate"><%= pctOrDash(s.winRate) %></td>
+              <td data-label="Expectancy" class="<%= s.expectancy == null ? '' : (s.expectancy >= 0 ? 'pnl-pos' : 'pnl-neg') %>"><%= money(s.expectancy) %></td>
+              <td data-label="Total PnL" class="<%= s.totalPnl >= 0 ? 'pnl-pos' : 'pnl-neg' %>"><%= money(s.totalPnl) %></td>
             </tr>
           <% }) %>
         </tbody>

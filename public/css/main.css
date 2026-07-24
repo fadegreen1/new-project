@@ -36,8 +36,15 @@ body {
   position: sticky; top: 0; z-index: 10;
 }
 .brand { font-weight: 700; color: var(--text); text-decoration: none; letter-spacing: .2px; }
-.topbar nav a { color: var(--muted); text-decoration: none; margin-left: 16px; font-size: 14px; }
+.topbar nav { display: flex; gap: 14px; }
+.topbar nav a { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; }
 .topbar nav a:hover { color: var(--text); }
+@media (max-width: 400px) {
+  .topbar { padding: 10px 12px; }
+  .brand { font-size: 14px; }
+  .topbar nav { gap: 11px; }
+  .topbar nav a { font-size: 13px; }
+}
 
 .readonly-banner {
   background: #10233a; color: #bcd8ff; border-bottom: 1px solid #1c3350;
@@ -176,6 +183,27 @@ th { color: var(--muted); font-weight: 600; }
 .pnl-pos { color: #4ade80; }
 .pnl-neg { color: #f87171; }
 .table-wrap { overflow-x: auto; }
+
+/* Responsive tables: on phones each row becomes a stacked label/value card so
+   nothing runs off-screen. */
+@media (max-width: 560px) {
+  .rtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .rtable, .rtable tbody, .rtable tr, .rtable td { display: block; width: 100%; }
+  .rtable tr {
+    border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2);
+    padding: 6px 12px; margin-bottom: 10px;
+  }
+  .rtable td {
+    border: none; padding: 5px 0; display: flex; align-items: baseline;
+    justify-content: space-between; gap: 14px; text-align: right;
+  }
+  .rtable td::before {
+    content: attr(data-label); color: var(--muted); font-size: 12px;
+    text-align: left; flex: 0 0 auto; text-transform: uppercase; letter-spacing: .3px;
+  }
+  .rtable td.row-action { justify-content: flex-end; }
+  .rtable td.row-action::before { content: ''; }
+}
 
 .foot { color: var(--muted); font-size: 12px; text-align: center; padding: 24px 16px 40px; }
 .collapsible summary { cursor: pointer; color: var(--muted); font-size: 13px; }

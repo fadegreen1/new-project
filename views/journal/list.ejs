@@ -12,7 +12,7 @@
       <p class="sub" style="margin:0;">No trades logged yet.</p>
     <% } else { %>
       <div class="table-wrap">
-        <table>
+        <table class="rtable">
           <thead>
             <tr>
               <th>Date</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Exit</th>
@@ -22,17 +22,17 @@
           <tbody>
             <% entries.forEach(function (e) { %>
               <tr>
-                <td><%= new Date(e.date).toISOString().slice(0,10) %></td>
-                <td><%= e.symbol %></td>
-                <td><%= e.side %></td>
-                <td><%= e.entry %></td>
-                <td><%= e.exit == null ? '—' : e.exit %></td>
-                <td class="<%= e.pnl == null ? '' : (e.pnl >= 0 ? 'pnl-pos' : 'pnl-neg') %>">
+                <td data-label="Date"><%= new Date(e.date).toISOString().slice(0,10) %></td>
+                <td data-label="Symbol"><%= e.symbol %></td>
+                <td data-label="Side"><%= e.side %></td>
+                <td data-label="Entry"><%= e.entry %></td>
+                <td data-label="Exit"><%= e.exit == null ? '—' : e.exit %></td>
+                <td data-label="PnL" class="<%= e.pnl == null ? '' : (e.pnl >= 0 ? 'pnl-pos' : 'pnl-neg') %>">
                   <%= e.pnl == null ? 'open' : e.pnl %>
                 </td>
-                <td><%= e.convictionSource %></td>
-                <td><%= e.followedPlan == null ? '—' : (e.followedPlan ? 'yes' : 'no') %></td>
-                <td><a href="/journal/<%= e._id %>/edit">edit</a></td>
+                <td data-label="Conviction"><%= e.convictionSource %></td>
+                <td data-label="Followed plan"><%= e.followedPlan == null ? '—' : (e.followedPlan ? 'yes' : 'no') %></td>
+                <td data-label="" class="row-action"><a href="/journal/<%= e._id %>/edit">edit</a></td>
               </tr>
             <% }) %>
           </tbody>
