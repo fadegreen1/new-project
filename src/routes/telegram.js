@@ -13,6 +13,7 @@ const HELP = [
   'Commands:',
   '/scan — scan the watchlist for setups now',
   '/price SYMBOL — live price, e.g. /price BTC_USDT',
+  '/id — show your chat id (for alerts setup)',
   '/help — this message',
   '',
   'Setups are not predictions. You decide, size with the calculator, and log it.',
@@ -49,8 +50,9 @@ async function handleCommand(text, chatId) {
   const [cmdRaw, ...args] = text.split(/\s+/);
   const cmd = cmdRaw.toLowerCase().replace(/@.*$/, ''); // strip @botname
 
-  if (cmd === '/start' || cmd === '/help') {
-    return telegram.sendMessage(chatId, HELP);
+  if (cmd === '/start' || cmd === '/help' || cmd === '/id') {
+    // Include the chat id so it can be copied into TELEGRAM_CHAT_ID for alerts.
+    return telegram.sendMessage(chatId, HELP + `\n\nYour chat id: ${chatId}\n(Set TELEGRAM_CHAT_ID to this to receive scheduled alerts.)`);
   }
   if (cmd === '/price') {
     const sym = (args[0] || 'BTC_USDT').toUpperCase();
