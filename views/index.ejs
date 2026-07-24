@@ -1,4 +1,9 @@
 <%- include('partials/header') %>
+  <%
+    var q = q || {};
+    function qv(k, d) { return (q[k] != null && q[k] !== '') ? q[k] : d; }
+    var qSide = (String(qv('side','long')).toLowerCase() === 'short') ? 'short' : 'long';
+  %>
 
   <h1>Position &amp; Risk Calculator</h1>
   <p class="sub">Size by risk, check liquidation, and see how close it sits to your stop — one calculation, updated live.</p>
@@ -7,7 +12,7 @@
     <div class="grid">
       <div class="field">
         <label for="symbol">Symbol</label>
-        <input id="symbol" name="symbol" value="BTC_USDT" inputmode="text">
+        <input id="symbol" name="symbol" value="<%= qv('symbol','BTC_USDT') %>" inputmode="text">
         <div class="pill-row" id="symbolChips">
           <button type="button" class="chip" data-sym="BTC_USDT">BTC</button>
           <button type="button" class="chip" data-sym="ETH_USDT">ETH</button>
@@ -23,35 +28,35 @@
       <div class="field">
         <label>Side</label>
         <div class="seg">
-          <label><input type="radio" name="side" value="long" checked><span>Long</span></label>
-          <label><input type="radio" name="side" value="short"><span>Short</span></label>
+          <label><input type="radio" name="side" value="long" <%= qSide === 'long' ? 'checked' : '' %>><span>Long</span></label>
+          <label><input type="radio" name="side" value="short" <%= qSide === 'short' ? 'checked' : '' %>><span>Short</span></label>
         </div>
       </div>
 
       <div class="field">
         <label for="balance">Account balance (USDT)</label>
-        <input id="balance" name="balance" type="number" inputmode="decimal" step="any" value="10000">
+        <input id="balance" name="balance" type="number" inputmode="decimal" step="any" value="<%= qv('balance','10000') %>">
         <button type="button" id="useMexcBalance" class="linkbtn hidden">↻ Use my MEXC balance</button>
         <div class="hint" id="balanceMsg"></div>
       </div>
       <div class="field">
         <label for="riskPct">Risk per trade (%)</label>
-        <input id="riskPct" name="riskPct" type="number" inputmode="decimal" step="any" value="1">
+        <input id="riskPct" name="riskPct" type="number" inputmode="decimal" step="any" value="<%= qv('risk','1') %>">
         <div class="hint">Default 1%. Leverage never changes this.</div>
       </div>
 
       <div class="field">
         <label for="entry">Entry price</label>
-        <input id="entry" name="entry" type="number" inputmode="decimal" step="any" value="60000">
+        <input id="entry" name="entry" type="number" inputmode="decimal" step="any" value="<%= qv('entry','60000') %>">
       </div>
       <div class="field">
         <label for="stop">Stop price</label>
-        <input id="stop" name="stop" type="number" inputmode="decimal" step="any" value="58000">
+        <input id="stop" name="stop" type="number" inputmode="decimal" step="any" value="<%= qv('stop','58000') %>">
       </div>
 
       <div class="field">
         <label for="leverage">Leverage (x)</label>
-        <input id="leverage" name="leverage" type="number" inputmode="decimal" step="any" value="10">
+        <input id="leverage" name="leverage" type="number" inputmode="decimal" step="any" value="<%= qv('leverage','10') %>">
       </div>
       <div class="field">
         <label for="marginMode">Margin mode</label>

@@ -22,14 +22,21 @@ app.use('/static', express.static(path.join(__dirname, 'public')));
 
 // --- Pages ---
 app.get('/', (req, res) => {
-  res.render('index', { title: 'MEXC Perps Risk Toolkit' });
+  res.render('index', { title: 'MEXC Perps Risk Toolkit', q: req.query || {} });
+});
+app.get('/scanner', (req, res) => {
+  res.render('scanner', { title: 'Market Scanner' });
 });
 
 // --- API ---
 app.use('/api', require('./src/routes/calc'));
 app.use('/api/account', require('./src/routes/account'));
+app.use('/api/scan', require('./src/routes/scan'));
+app.use('/api/telegram', require('./src/routes/telegram'));
 app.use('/api/journal', require('./src/routes/journalApi'));
 app.use('/journal', require('./src/routes/journalPages'));
+
+app.get('/favicon.ico', (req, res) => res.sendStatus(204));
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, db: dbState(), readOnly: true });

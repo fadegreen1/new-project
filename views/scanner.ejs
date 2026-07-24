@@ -1,0 +1,31 @@
+<%- include('partials/header') %>
+
+  <h1>Market Scanner</h1>
+  <p class="sub">Scans your watchlist for <strong>setups</strong> — conditions that often precede a move. These are not predictions: you decide, size it with the calculator, and log it so you learn what actually works.</p>
+
+  <div class="card">
+    <div class="field">
+      <label for="watchlist">Watchlist (comma-separated symbols)</label>
+      <input id="watchlist" value="BTC_USDT, ETH_USDT, SOL_USDT, XRP_USDT, DOGE_USDT">
+    </div>
+    <div class="field" style="margin-top:10px;">
+      <label for="interval">Timeframe</label>
+      <select id="interval">
+        <option value="Min5">5 minutes</option>
+        <option value="Min15" selected>15 minutes</option>
+        <option value="Min30">30 minutes</option>
+        <option value="Min60">1 hour</option>
+        <option value="Hour4">4 hours</option>
+        <option value="Day1">1 day</option>
+      </select>
+    </div>
+    <div class="btn-row">
+      <button type="button" id="scanBtn" class="btn">🔍 Scan now</button>
+    </div>
+    <div class="hint" id="scanMeta" style="margin-top:10px;"></div>
+  </div>
+
+  <div id="scanResults"></div>
+
+<%- include('partials/footer') %>
+<script src="/static/js/scanner.js"></script>

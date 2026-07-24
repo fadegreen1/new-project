@@ -123,6 +123,47 @@ async function fetchTicker(symbol, { timeoutMs = 8000 } = {}) {
   };
 }
 
+/**
+ * Fetch candlesticks for a symbol (public, no auth).
+ * Endpoint: GET /api/v1/contract/kline/{symbol}?interval=Min15
+ * MEXC returns column arrays: { time, open, close, high, low, vol }.
+ * @returns {Promise<{symbol:string, interval:string,
+ *   open:number[], high:number[], low:number[], close:number[], volume:number[]}>}
+ */
+async function fetchKlines(symbol, { interval = 'Min15', timeoutMs = 10000, limit } = {}) {
+  if (!symbol || typeof symbol !== 'string') throw badReq('symbol is required');
+  const sym = symbol.trim().toUpperCase();
+  const base = (DEFAULT_URL.split('/api/')[0]) || 'https://contract.mexc.com';
+  const target = `${base}/api/v1/contract/kline/${encodeURIComponent(sym)}?interval=${encodeURIComponent(interval)}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(target, { signal: controller.signal, headers: { Accept: 'application/json' } });
+  } catch (e) {
+    throw upstream(`could not reach MEXC kline endpoint: ${e.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) throw upstream(`MEXC kline responded ${res.status}`);
+  let body;
+  try { body = await res.json(); } catch { throw upstream('MEXC kline response was not valid JSON'); }
+  if (body && body.success === false) throw upstream(`MEXC kline failure: ${body.message || body.code}`);
+
+  const d = body && body.data;
+  if (!d || !Array.isArray(d.close) || d.close.length === 0) {
+    throw upstream(`MEXC returned no candles for ${sym} (${interval})`);
+  }
+  const toNums = (arr) => (Array.isArray(arr) ? arr.map(Number) : []);
+  let open = toNums(d.open), high = toNums(d.high), low = toNums(d.low), close = toNums(d.close), volume = toNums(d.vol || d.volume);
+  if (limit && close.length > limit) {
+    const start = close.length - limit;
+    open = open.slice(start); high = high.slice(start); low = low.slice(start); close = close.slice(start); volume = volume.slice(start);
+  }
+  return { symbol: sym, interval, open, high, low, close, volume };
+}
+
 function buildTierTable(detail) {
   const symbol = String(detail.symbol).toUpperCase();
   const baseMmr = num(detail.maintenanceMarginRate);
@@ -227,4 +268,4 @@ function upstream(msg) {
   return e;
 }
 
-module.exports = { fetchContractDetail, fetchTicker, buildTierTable, selectMmr, DEFAULT_URL };
+module.exports = { fetchContractDetail, fetchTicker, fetchKlines, buildTierTable, selectMmr, DEFAULT_URL };

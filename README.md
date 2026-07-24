@@ -84,6 +84,40 @@ clear message.
 > `contract.mexc.com`. In restricted environments the fail-loud / cached /
 > manual-override paths above apply.
 
+## Market Scanner + Telegram alerts (optional)
+
+The **Scanner** page checks a watchlist for *setups* — conditions that often
+precede a move (RSI, breakout, trend cross, volatility squeeze). These are
+signals for a human to judge, **not predictions**. Each result deep-links into
+the calculator, prefilled, so the trade gets sized properly.
+
+- `GET /api/scan?symbols=BTC_USDT,ETH_USDT&interval=Min15` — scan on demand.
+- Signal math (`src/lib/indicators.js`, `src/lib/signals.js`) is pure and
+  unit-tested; the scanner reads only public MEXC candles.
+
+**Telegram bot** turns this into alerts that reach your phone, and solves the
+free-tier sleep problem: because Telegram POSTs to the webhook, that request
+wakes a sleeping app, so commands work on demand.
+
+Setup (all from a phone):
+1. In Telegram, message **@BotFather** → `/newbot` → copy the **bot token**.
+2. Set env vars in Render: `TELEGRAM_BOT_TOKEN`, and `APP_BASE_URL`
+   (your public URL). Optionally `TELEGRAM_WEBHOOK_SECRET` and `CRON_SECRET`.
+3. Register the webhook (open this URL in a browser, filling in your values):
+   `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_BASE_URL>/api/telegram/webhook`
+   (add `&secret_token=<TELEGRAM_WEBHOOK_SECRET>` if you set one).
+4. Message your bot `/help`, `/scan`, or `/price BTC_USDT`. To receive scheduled
+   alerts, set `TELEGRAM_CHAT_ID` to your chat id (the webhook logs it; or use
+   `/price` then read Render logs).
+
+**Scheduled alerts while you're away:** point a free cron pinger
+(e.g. cron-job.org, UptimeRobot) at
+`<APP_BASE_URL>/api/telegram/run?token=<CRON_SECRET>` every few minutes. Each
+ping wakes the app, scans, and pushes only *new* setups (de-duplicated per
+symbol/signal with a cooldown, persisted in Mongo so cold starts don't spam).
+
+The bot is strictly read-only — it never places, modifies, or cancels orders.
+
 ## Deploy from a browser (no terminal — works from mobile)
 
 This is a long-running Express server, so use **Render** (not Vercel, which is
