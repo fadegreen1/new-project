@@ -50,23 +50,37 @@
   }
 
   function card(r) {
-    var biasClass = r.bias === 'bullish' ? 'safe' : r.bias === 'bearish' ? 'unsafe' : 'estimate';
-    var side = r.bias === 'bearish' ? 'short' : 'long';
-    var link = '/?symbol=' + encodeURIComponent(r.symbol) + '&side=' + side;
+    var side = r.direction === 'bearish' ? 'short' : 'long';
+    var link = '/?symbol=' + encodeURIComponent(r.symbol) + '&side=' + side + '&entry=' + r.lastPrice;
+    if (r.suggestedStop != null) link += '&stop=' + r.suggestedStop;
+
     var rows = r.signals.map(function (s) {
       var arrow = s.direction === 'bullish' ? '↑' : s.direction === 'bearish' ? '↓' : '•';
       var cls = s.direction === 'bullish' ? 'pnl-pos' : s.direction === 'bearish' ? 'pnl-neg' : '';
       return '<li><span class="' + cls + '">' + arrow + ' ' + esc(s.label) + '</span> — ' + esc(s.detail) + '</li>';
     }).join('');
+
+    var ctx = r.counterTrend ? '<span class="tag stale">⚠ counter-trend</span>' :
+              r.withTrend ? '<span class="tag live">with trend</span>' : '';
+    var vol = r.volumeConfirmed ? '<span class="tag live">vol ✔</span>' : '';
+    var stopLine = r.suggestedStop != null
+      ? '<div class="hint">Suggested stop ~' + fmtPrice(r.suggestedStop) + ' (1.5× ATR) · regime ' + esc(r.regime) + '</div>'
+      : '<div class="hint">regime ' + esc(r.regime) + '</div>';
+
     return '<div class="card">' +
-      '<h2>' + esc(r.symbol) + ' <span class="tag ' + tagCls(r.bias) + '">' + esc(r.bias) + '</span></h2>' +
-      '<p class="sub" style="margin:0 0 8px;">Price ' + fmtPrice(r.lastPrice) + ' · ' + esc(r.interval) + '</p>' +
+      '<div class="scan-head">' +
+        '<h2 style="margin:0;">' + esc(r.symbol) + '</h2>' +
+        '<span class="score ' + scoreCls(r.score) + '">' + r.score + '<small>/100</small></span>' +
+      '</div>' +
+      '<p class="sub" style="margin:4px 0 8px;">' + fmtPrice(r.lastPrice) + ' · ' + esc(r.direction) +
+        ' ' + ctx + ' ' + vol + '</p>' +
       '<ul class="siglist">' + rows + '</ul>' +
+      stopLine +
       '<div class="btn-row"><a class="btn" href="' + link + '">Size this trade →</a></div>' +
       '</div>';
   }
 
-  function tagCls(bias) { return bias === 'bullish' ? 'live' : (bias === 'bearish' || bias === 'mixed') ? 'stale' : ''; }
+  function scoreCls(s) { return s >= 70 ? 'score-hi' : s >= 45 ? 'score-mid' : 'score-lo'; }
   function fmtPrice(n) {
     if (n == null || !isFinite(n)) return '—';
     var abs = Math.abs(n), dp = abs >= 1000 ? 2 : abs >= 1 ? 3 : 6;

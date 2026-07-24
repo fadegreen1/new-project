@@ -210,6 +210,12 @@ th { color: var(--muted); font-weight: 600; }
 .opt { font-size: 12px; font-weight: 400; color: var(--muted); }
 .siglist { margin: 0; padding-left: 18px; }
 .siglist li { margin: 4px 0; font-size: 13.5px; }
+.scan-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.score { font-size: 26px; font-weight: 800; line-height: 1; }
+.score small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.score-hi { color: #4ade80; }
+.score-mid { color: #fbbf24; }
+.score-lo { color: var(--muted); }
 #journalForm h2 { margin-bottom: 10px; }
 .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .chip {

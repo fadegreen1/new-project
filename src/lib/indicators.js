@@ -120,6 +120,35 @@ function priorExtremes(highs, lows, period) {
   return { priorHigh: hi, priorLow: lo };
 }
 
+/** True Range per bar (needs previous close). Index 0 uses high-low only. */
+function trueRange(high, low, close) {
+  const out = new Array(close.length).fill(null);
+  for (let i = 0; i < close.length; i++) {
+    if (i === 0) { out[i] = high[i] - low[i]; continue; }
+    const a = high[i] - low[i];
+    const b = Math.abs(high[i] - close[i - 1]);
+    const c = Math.abs(low[i] - close[i - 1]);
+    out[i] = Math.max(a, b, c);
+  }
+  return out;
+}
+
+/** Wilder's Average True Range — a volatility measure in price units. */
+function atr(high, low, close, period = 14) {
+  const tr = trueRange(high, low, close);
+  const out = new Array(close.length).fill(null);
+  if (close.length <= period) return out;
+  let sum = 0;
+  for (let i = 1; i <= period; i++) sum += tr[i];
+  let prev = sum / period;
+  out[period] = prev;
+  for (let i = period + 1; i < close.length; i++) {
+    prev = (prev * (period - 1) + tr[i]) / period;
+    out[i] = prev;
+  }
+  return out;
+}
+
 /** The percentile rank (0..1) of the last value within the trailing window. */
 function percentileRankOfLast(values, window) {
   const clean = values.filter((v) => v != null);
@@ -130,4 +159,4 @@ function percentileRankOfLast(values, window) {
   return below / slice.length;
 }
 
-module.exports = { sma, ema, rsi, rollingStd, bollinger, priorExtremes, percentileRankOfLast };
+module.exports = { sma, ema, rsi, rollingStd, bollinger, priorExtremes, percentileRankOfLast, trueRange, atr };

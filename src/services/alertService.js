@@ -6,6 +6,7 @@ const { isDbReady } = require('../config/db');
 const AlertState = require('../models/AlertState');
 
 const COOLDOWN_MS = Number(process.env.ALERT_COOLDOWN_MS) || 4 * 60 * 60 * 1000; // 4h
+const MIN_SCORE = Number(process.env.ALERT_MIN_SCORE) || 55; // only alert strong setups
 const memFired = new Map(); // fallback dedup when Mongo is down: key -> ts
 
 /**
@@ -22,24 +23,24 @@ const memFired = new Map(); // fallback dedup when Mongo is down: key -> ts
  */
 async function runAlerts(opts = {}) {
   const interval = opts.interval || 'Min15';
+  const minScore = opts.minScore != null ? opts.minScore : MIN_SCORE;
   const out = await scanWatchlist(opts.symbols, { interval });
 
-  // Keep only signals we haven't alerted within the cooldown.
+  // Only alert strong, directional setups — and only if we haven't already
+  // alerted this symbol+direction within the cooldown. Dedup key is the
+  // direction, so a persistent bullish setup isn't re-sent every run.
   const fresh = [];
   for (const r of out.results) {
-    const newSignals = [];
-    for (const s of r.signals) {
-      if (opts.force || (await shouldFire(r.symbol, interval, s.key))) {
-        newSignals.push(s);
-        await markFired(r.symbol, interval, s.key);
-      }
+    if (r.score < minScore || r.direction === 'neutral') continue;
+    if (opts.force || (await shouldFire(r.symbol, interval, r.direction))) {
+      await markFired(r.symbol, interval, r.direction);
+      fresh.push(r);
     }
-    if (newSignals.length) fresh.push({ ...r, signals: newSignals });
   }
 
-  const totalNew = fresh.reduce((n, r) => n + r.signals.length, 0);
+  const totalNew = fresh.length;
   if (!totalNew) {
-    return { sent: false, newSignals: 0, symbolsWithSignals: 0, scannedAt: out.scannedAt };
+    return { sent: false, newSignals: 0, symbolsWithSignals: 0, scannedAt: out.scannedAt, minScore };
   }
 
   if (!telegram.isConfigured()) {
@@ -84,24 +85,29 @@ const memKey = (a, b, c) => `${a}|${b}|${c}`;
  * Format a scan result as a Telegram/plain-text message. Reused by /scan
  * command and scheduled alerts.
  */
-function formatScanMessage(out, { title = '📡 Scan' } = {}) {
+function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
   const base = process.env.APP_BASE_URL ? process.env.APP_BASE_URL.replace(/\/$/, '') : null;
   const lines = [`${title} · ${out.interval}`];
 
-  if (!out.results.length) {
-    lines.push('No setups right now on the watchlist.');
+  const shown = out.results.filter((r) => r.score >= minScore && r.count > 0);
+  if (!shown.length) {
+    lines.push(minScore > 0 ? `No setups scoring ≥ ${minScore} right now.` : 'No setups on the watchlist right now.');
   } else {
-    for (const r of out.results) {
-      const biasIcon = r.bias === 'bullish' ? '🟢' : r.bias === 'bearish' ? '🔴' : r.bias === 'mixed' ? '🟡' : '⚪️';
+    for (const r of shown) {
+      const icon = r.direction === 'bullish' ? '🟢' : r.direction === 'bearish' ? '🔴' : '⚪️';
+      const ctx = r.counterTrend ? ' ⚠counter-trend' : r.withTrend ? ' ·with-trend' : '';
       lines.push('');
-      lines.push(`${biasIcon} ${r.symbol}  (${fmtPrice(r.lastPrice)})  — ${r.bias}`);
+      lines.push(`${icon} ${r.symbol}  ${fmtPrice(r.lastPrice)}  — score ${r.score}/100 ${r.direction}${ctx}`);
+      lines.push(`  regime ${r.regime}${r.volumeConfirmed ? ' · vol✔' : ''}`);
       for (const s of r.signals) {
         const dir = s.direction === 'bullish' ? '↑' : s.direction === 'bearish' ? '↓' : '•';
         lines.push(`  ${dir} ${s.label}: ${s.detail}`);
       }
-      if (base) {
-        const side = r.bias === 'bearish' ? 'short' : 'long';
-        lines.push(`  → Size it: ${base}/?symbol=${encodeURIComponent(r.symbol)}&side=${side}`);
+      if (base && r.direction !== 'neutral') {
+        const side = r.direction === 'bearish' ? 'short' : 'long';
+        let link = `${base}/?symbol=${encodeURIComponent(r.symbol)}&side=${side}&entry=${r.lastPrice}`;
+        if (r.suggestedStop != null) link += `&stop=${r.suggestedStop}`;
+        lines.push(`  → Size it${r.suggestedStop != null ? ` (stop ~${fmtPrice(r.suggestedStop)})` : ''}: ${link}`);
       }
     }
   }

@@ -1,19 +1,18 @@
 'use strict';
 
 const { fetchKlines } = require('../lib/mexcClient');
-const { detectSignals } = require('../lib/signals');
+const { analyzeSetup } = require('../lib/setup');
 
 const DEFAULT_WATCHLIST = ['BTC_USDT', 'ETH_USDT', 'SOL_USDT', 'XRP_USDT', 'DOGE_USDT'];
 
 /**
- * Scan a single symbol: fetch candles and detect setups. Read-only.
- * @returns {Promise<object>} result with symbol, signals, snapshot, lastPrice
+ * Scan a single symbol: fetch candles and produce a scored setup. Read-only.
+ * @returns {Promise<object>} result with score, direction, signals, stop, etc.
  */
 async function scanSymbol(symbol, { interval = 'Min15', enabled } = {}) {
   const candles = await fetchKlines(symbol, { interval, limit: 200 });
-  const result = detectSignals(candles, enabled ? { enabled } : undefined);
-  const lastPrice = candles.close[candles.close.length - 1];
-  return { symbol: candles.symbol, interval, lastPrice, ...result };
+  const analysis = analyzeSetup(candles, enabled ? { enabled } : undefined);
+  return { symbol: candles.symbol, interval, ...analysis };
 }
 
 /**
@@ -34,8 +33,8 @@ async function scanWatchlist(symbols, opts = {}) {
     else errors.push({ symbol: list[idx], error: r.reason && r.reason.message });
   });
 
-  // Symbols with the most signals first, so what matters surfaces at the top.
-  results.sort((a, b) => b.count - a.count);
+  // Highest-scoring setups first, so the best opportunities surface at the top.
+  results.sort((a, b) => b.score - a.score);
   return { scannedAt: new Date().toISOString(), interval: opts.interval || 'Min15', results, errors };
 }
 
