@@ -84,6 +84,45 @@ async function fetchContractDetail(symbol, { timeoutMs = 10000, url = DEFAULT_UR
  *            tiers:Array<{level:number, maxVol:number, mmr:number}>,
  *            source:string, fetchedAt:string}}
  */
+/**
+ * Fetch the live ticker for a symbol (public, no auth).
+ * Endpoint: GET /api/v1/contract/ticker?symbol=BTC_USDT
+ * @returns {Promise<{symbol:string, lastPrice:number|null, markPrice:number|null,
+ *                    indexPrice:number|null}>}
+ */
+async function fetchTicker(symbol, { timeoutMs = 8000 } = {}) {
+  if (!symbol || typeof symbol !== 'string') throw badReq('symbol is required');
+  const sym = symbol.trim().toUpperCase();
+  const base = (DEFAULT_URL.split('/api/')[0]) || 'https://contract.mexc.com';
+  const target = `${base}/api/v1/contract/ticker?symbol=${encodeURIComponent(sym)}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(target, { signal: controller.signal, headers: { Accept: 'application/json' } });
+  } catch (e) {
+    throw upstream(`could not reach MEXC ticker endpoint: ${e.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) throw upstream(`MEXC ticker responded ${res.status}`);
+  let body;
+  try { body = await res.json(); } catch { throw upstream('MEXC ticker response was not valid JSON'); }
+  if (body && body.success === false) throw upstream(`MEXC ticker failure: ${body.message || body.code}`);
+
+  let data = body && body.data;
+  if (Array.isArray(data)) data = data.find((d) => d && String(d.symbol).toUpperCase() === sym);
+  if (!data) throw upstream(`MEXC returned no ticker for ${sym}`);
+
+  return {
+    symbol: sym,
+    lastPrice: num(data.lastPrice),
+    markPrice: num(data.fairPrice),   // MEXC calls the mark price "fairPrice"
+    indexPrice: num(data.indexPrice),
+  };
+}
+
 function buildTierTable(detail) {
   const symbol = String(detail.symbol).toUpperCase();
   const baseMmr = num(detail.maintenanceMarginRate);
@@ -188,4 +227,4 @@ function upstream(msg) {
   return e;
 }
 
-module.exports = { fetchContractDetail, buildTierTable, selectMmr, DEFAULT_URL };
+module.exports = { fetchContractDetail, fetchTicker, buildTierTable, selectMmr, DEFAULT_URL };

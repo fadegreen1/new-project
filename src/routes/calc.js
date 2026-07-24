@@ -3,7 +3,22 @@
 const express = require('express');
 const router = express.Router();
 const { evaluate } = require('../services/riskService');
-const { fetchContractDetail, buildTierTable, selectMmr } = require('../lib/mexcClient');
+const { fetchContractDetail, fetchTicker, buildTierTable, selectMmr } = require('../lib/mexcClient');
+
+/**
+ * GET /api/price?symbol=BTC_USDT — live market price for a symbol (public,
+ * no auth). Returns last price and mark (fair) price.
+ */
+router.get('/price', async (req, res) => {
+  const symbol = String(req.query.symbol || '').trim().toUpperCase();
+  if (!symbol) return res.status(400).json({ ok: false, error: 'symbol is required' });
+  try {
+    const t = await fetchTicker(symbol);
+    res.json({ ok: true, symbol: t.symbol, lastPrice: t.lastPrice, markPrice: t.markPrice, indexPrice: t.indexPrice });
+  } catch (err) {
+    res.status(502).json({ ok: false, symbol, error: err.message });
+  }
+});
 
 /**
  * GET /api/mexc-check?symbol=BTC_USDT — browser-viewable diagnostic.

@@ -1,8 +1,29 @@
 <%- include('../partials/header') %>
-  <% var e = entry || {}; var isEdit = !!entry; %>
+  <%
+    var e = entry || {};
+    var pf = prefill || {};
+    var isEdit = !!entry;
+    // value helper: existing entry wins, then calculator prefill, then fallback
+    function val(field, fallback) {
+      if (e[field] != null) return e[field];
+      if (pf[field] != null && pf[field] !== '') return pf[field];
+      return fallback == null ? '' : fallback;
+    }
+    var side = val('side', 'long');
+    var conv = val('convictionSource', 'own');
+  %>
   <h1><%= isEdit ? 'Edit trade' : 'New trade' %></h1>
+  <p class="sub">
+    <% if (!isEdit && (pf.entry || pf.symbol)) { %>
+      Pre-filled from your calculator. Add how it went and why you took it.
+    <% } else { %>
+      Record a trade. Only the first few fields are required — the rest is what turns this into an edge-finder.
+    <% } %>
+  </p>
 
   <form id="journalForm" class="card" autocomplete="off">
+
+    <h2>The trade</h2>
     <div class="grid">
       <div class="field">
         <label for="date">Date</label>
@@ -11,71 +32,89 @@
       </div>
       <div class="field">
         <label for="symbol">Symbol</label>
-        <input id="symbol" name="symbol" value="<%= e.symbol || 'BTC_USDT' %>">
+        <input id="symbol" name="symbol" value="<%= val('symbol', 'BTC_USDT') %>">
       </div>
       <div class="field">
         <label for="side">Side</label>
         <select id="side" name="side">
-          <option value="long" <%= e.side === 'long' ? 'selected' : '' %>>Long</option>
-          <option value="short" <%= e.side === 'short' ? 'selected' : '' %>>Short</option>
+          <option value="long" <%= side === 'long' ? 'selected' : '' %>>Long (betting price up)</option>
+          <option value="short" <%= side === 'short' ? 'selected' : '' %>>Short (betting price down)</option>
         </select>
       </div>
       <div class="field">
         <label for="leverage">Leverage</label>
-        <input id="leverage" name="leverage" type="number" step="any" value="<%= e.leverage != null ? e.leverage : '' %>">
+        <input id="leverage" name="leverage" type="number" step="any" value="<%= val('leverage') %>">
+        <div class="hint">e.g. 10 for 10×.</div>
       </div>
       <div class="field">
-        <label for="entry">Entry</label>
-        <input id="entry" name="entry" type="number" step="any" value="<%= e.entry != null ? e.entry : '' %>">
+        <label for="entry">Entry price</label>
+        <input id="entry" name="entry" type="number" step="any" value="<%= val('entry') %>">
+        <div class="hint">The price you got in at.</div>
       </div>
       <div class="field">
-        <label for="stop">Stop</label>
-        <input id="stop" name="stop" type="number" step="any" value="<%= e.stop != null ? e.stop : '' %>">
+        <label for="stop">Stop price</label>
+        <input id="stop" name="stop" type="number" step="any" value="<%= val('stop') %>">
+        <div class="hint">Where you'd exit if wrong.</div>
       </div>
       <div class="field">
         <label for="size">Size (quantity)</label>
-        <input id="size" name="size" type="number" step="any" value="<%= e.size != null ? e.size : '' %>">
+        <input id="size" name="size" type="number" step="any" value="<%= val('size') %>">
+        <div class="hint">How many coins/contracts (the calculator's “Quantity”).</div>
       </div>
+    </div>
+
+    <h2 style="margin-top:18px;">How it ended <span class="opt">(fill in when you close)</span></h2>
+    <div class="grid">
       <div class="field">
-        <label for="exit">Exit (blank = open)</label>
+        <label for="exit">Exit price</label>
         <input id="exit" name="exit" type="number" step="any" value="<%= e.exit != null ? e.exit : '' %>">
+        <div class="hint">Leave blank while the trade is still open.</div>
       </div>
       <div class="field">
-        <label for="pnl">PnL (blank = open)</label>
+        <label for="pnl">Profit / Loss (USDT)</label>
         <input id="pnl" name="pnl" type="number" step="any" value="<%= e.pnl != null ? e.pnl : '' %>">
+        <div class="hint" id="pnlHint">Leave blank — we calculate it from entry, exit & size.</div>
       </div>
+    </div>
+
+    <h2 style="margin-top:18px;">The review <span class="opt">(the useful part — optional)</span></h2>
+    <div class="grid">
       <div class="field">
-        <label for="plannedRR">Planned R:R</label>
-        <input id="plannedRR" name="plannedRR" type="number" step="any" value="<%= e.plannedRR != null ? e.plannedRR : '' %>">
-      </div>
-      <div class="field">
-        <label for="setupName">Setup name</label>
-        <input id="setupName" name="setupName" value="<%= e.setupName || '' %>">
-      </div>
-      <div class="field">
-        <label for="convictionSource">Conviction source</label>
+        <label for="convictionSource">Whose idea was this trade?</label>
         <select id="convictionSource" name="convictionSource">
-          <option value="own" <%= e.convictionSource === 'own' ? 'selected' : '' %>>Own</option>
-          <option value="borrowed" <%= e.convictionSource === 'borrowed' ? 'selected' : '' %>>Borrowed</option>
-          <option value="social" <%= e.convictionSource === 'social' ? 'selected' : '' %>>Social</option>
+          <option value="own" <%= conv === 'own' ? 'selected' : '' %>>Own — my own analysis</option>
+          <option value="borrowed" <%= conv === 'borrowed' ? 'selected' : '' %>>Borrowed — a friend / paid group</option>
+          <option value="social" <%= conv === 'social' ? 'selected' : '' %>>Social — Twitter / TikTok / YouTube</option>
         </select>
+        <div class="hint">The review page shows if your own ideas beat these.</div>
       </div>
       <div class="field">
-        <label for="emotionalState">Emotional state</label>
-        <input id="emotionalState" name="emotionalState" value="<%= e.emotionalState || '' %>">
-      </div>
-      <div class="field">
-        <label for="followedPlan">Followed plan?</label>
+        <label for="followedPlan">Did you follow your plan?</label>
         <select id="followedPlan" name="followedPlan">
           <option value="" <%= e.followedPlan == null ? 'selected' : '' %>>—</option>
           <option value="true" <%= e.followedPlan === true ? 'selected' : '' %>>Yes</option>
           <option value="false" <%= e.followedPlan === false ? 'selected' : '' %>>No</option>
         </select>
+        <div class="hint">Did you stick to your entry/stop, or freelance?</div>
+      </div>
+      <div class="field">
+        <label for="setupName">Setup name</label>
+        <input id="setupName" name="setupName" value="<%= val('setupName') %>" placeholder="e.g. breakout, pullback">
+        <div class="hint">A short label for the type of trade.</div>
+      </div>
+      <div class="field">
+        <label for="plannedRR">Planned reward : risk</label>
+        <input id="plannedRR" name="plannedRR" type="number" step="any" value="<%= e.plannedRR != null ? e.plannedRR : '' %>" placeholder="e.g. 3">
+        <div class="hint">Target profit ÷ risk. 3 means aiming to make 3× what you risked.</div>
+      </div>
+      <div class="field">
+        <label for="emotionalState">How did you feel?</label>
+        <input id="emotionalState" name="emotionalState" value="<%= val('emotionalState') %>" placeholder="calm, FOMO, revenge…">
       </div>
     </div>
     <div class="field" style="margin-top:12px;">
       <label for="notes">Notes</label>
-      <input id="notes" name="notes" value="<%= e.notes || '' %>">
+      <input id="notes" name="notes" value="<%= val('notes') %>" placeholder="anything worth remembering">
     </div>
 
     <div id="jError" class="error-box hidden" style="margin-top:12px;"></div>

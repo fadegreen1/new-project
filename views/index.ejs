@@ -8,7 +8,17 @@
       <div class="field">
         <label for="symbol">Symbol</label>
         <input id="symbol" name="symbol" value="BTC_USDT" inputmode="text">
-        <div class="hint">MEXC contract, e.g. BTC_USDT</div>
+        <div class="pill-row" id="symbolChips">
+          <button type="button" class="chip" data-sym="BTC_USDT">BTC</button>
+          <button type="button" class="chip" data-sym="ETH_USDT">ETH</button>
+          <button type="button" class="chip" data-sym="SOL_USDT">SOL</button>
+          <button type="button" class="chip" data-sym="XRP_USDT">XRP</button>
+          <button type="button" class="chip" data-sym="DOGE_USDT">DOGE</button>
+        </div>
+        <div class="livewrap" id="liveWrap">
+          <span id="livePrice" class="live-muted">Fetching live price…</span>
+          <button type="button" id="useLivePrice" class="linkbtn hidden">Use as entry</button>
+        </div>
       </div>
       <div class="field">
         <label>Side</label>
@@ -100,6 +110,10 @@
       <div class="metric"><div class="k">Margin required</div><div class="v" id="pMargin">—</div></div>
       <div class="metric"><div class="k">Effective leverage</div><div class="v" id="pLev">—</div></div>
     </div>
+    <div class="btn-row">
+      <a href="#" id="logTradeBtn" class="btn secondary">📓 Log this as a trade</a>
+    </div>
+    <p class="hint" style="margin-top:8px;">Sends these numbers to a new journal entry so you can record the trade you just planned.</p>
   </div>
 
 <%- include('partials/footer') %>

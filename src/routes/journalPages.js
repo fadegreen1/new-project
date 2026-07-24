@@ -15,10 +15,10 @@ router.get('/', async (req, res) => {
   res.render('journal/list', { title: 'Trade Journal', entries });
 });
 
-// GET /journal/new — create form
+// GET /journal/new — create form (optionally prefilled from the calculator)
 router.get('/new', (req, res) => {
   if (!isDbReady()) return res.render('journal/unavailable', { title: 'Trade Journal' });
-  res.render('journal/form', { title: 'New Trade', entry: null });
+  res.render('journal/form', { title: 'New Trade', entry: null, prefill: req.query || {} });
 });
 
 // GET /journal/review — aggregated review
@@ -33,7 +33,7 @@ router.get('/:id/edit', async (req, res) => {
   if (!isDbReady()) return res.render('journal/unavailable', { title: 'Trade Journal' });
   const entry = await JournalEntry.findById(req.params.id).lean();
   if (!entry) return res.status(404).render('journal/unavailable', { title: 'Trade Journal' });
-  res.render('journal/form', { title: 'Edit Trade', entry });
+  res.render('journal/form', { title: 'Edit Trade', entry, prefill: {} });
 });
 
 module.exports = router;

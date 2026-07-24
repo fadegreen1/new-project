@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 const JournalEntry = require('../models/JournalEntry');
 const { computeReview } = require('../lib/journalStats');
+const { estimatePnl } = require('../lib/tradeMath');
 const { isDbReady } = require('../config/db');
 
 // Every journal endpoint needs the database. Fail clearly if it's down.
@@ -104,6 +105,14 @@ function sanitize(b) {
   }
   if (b.followedPlan != null && b.followedPlan !== '') {
     out.followedPlan = b.followedPlan === true || b.followedPlan === 'true' || b.followedPlan === 'on';
+  }
+
+  // Convenience: if the trade is closed (exit present) but PnL was left blank,
+  // compute it so the user never has to do the arithmetic. An explicitly typed
+  // PnL always wins.
+  if (out.exit != null && out.pnl == null) {
+    const derived = estimatePnl({ entry: out.entry, exit: out.exit, size: out.size, side: out.side });
+    if (derived != null) out.pnl = derived;
   }
   return out;
 }

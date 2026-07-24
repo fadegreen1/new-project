@@ -41,4 +41,32 @@
     errBox.textContent = msg;
     errBox.classList.remove('hidden');
   }
+
+  // Live PnL preview: when the trade is closed (exit filled) and PnL is left
+  // blank, show what we'll compute so the user sees it before saving.
+  var pnlHint = document.getElementById('pnlHint');
+  function num(id) {
+    var v = document.getElementById(id).value;
+    return v === '' ? null : Number(v);
+  }
+  function updatePnlPreview() {
+    if (!pnlHint) return;
+    var pnlField = document.getElementById('pnl').value;
+    if (pnlField !== '') { pnlHint.textContent = 'Using the value you typed.'; return; }
+    var entry = num('entry'), exit = num('exit'), size = num('size');
+    var side = document.getElementById('side').value;
+    if (![entry, exit, size].every(function (x) { return x != null && isFinite(x); })) {
+      pnlHint.textContent = 'Leave blank — we calculate it from entry, exit & size.';
+      return;
+    }
+    var pnl = side === 'long' ? (exit - entry) * size : (entry - exit) * size;
+    var sign = pnl >= 0 ? '+' : '';
+    pnlHint.innerHTML = 'Will be saved as <strong>' + sign + pnl.toLocaleString(undefined, { maximumFractionDigits: 2 }) +
+      ' USDT</strong> (leave blank to use this).';
+  }
+  ['entry', 'exit', 'size', 'pnl', 'side'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) { el.addEventListener('input', updatePnlPreview); el.addEventListener('change', updatePnlPreview); }
+  });
+  updatePnlPreview();
 })();

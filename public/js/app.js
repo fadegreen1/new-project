@@ -70,7 +70,10 @@
       });
   }
 
+  var lastResult = null;
+
   function render(r) {
+    lastResult = r;
     renderSizer(r.sizer, r.input);
     renderLiquidation(r.liquidation);
     renderSafety(r);
@@ -226,7 +229,102 @@
     });
   }
 
+  // --- Live price (public MEXC ticker) ---
+  var symbolEl = document.getElementById('symbol');
+  var livePriceEl = document.getElementById('livePrice');
+  var useLiveBtn = document.getElementById('useLivePrice');
+  var latestLive = null; // { lastPrice, markPrice }
+  var priceTimer = null;
+  var priceSeq = 0;
+
+  function fetchPrice() {
+    if (!symbolEl || !livePriceEl) return;
+    var sym = (symbolEl.value || '').trim().toUpperCase();
+    if (!sym) { livePriceEl.textContent = ''; useLiveBtn.classList.add('hidden'); return; }
+    var mySeq = ++priceSeq;
+    livePriceEl.className = 'live-muted';
+    livePriceEl.textContent = 'Fetching live price…';
+    fetch('/api/price?symbol=' + encodeURIComponent(sym))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (mySeq !== priceSeq) return;
+        if (!j.ok || j.lastPrice == null) {
+          latestLive = null;
+          livePriceEl.className = 'live-muted';
+          livePriceEl.textContent = 'No live price for ' + sym;
+          useLiveBtn.classList.add('hidden');
+          return;
+        }
+        latestLive = { lastPrice: j.lastPrice, markPrice: j.markPrice };
+        var markTxt = j.markPrice != null ? '  ·  mark ' + fmtPrice(j.markPrice) : '';
+        livePriceEl.className = 'live-price';
+        livePriceEl.innerHTML = 'Live ' + fmtPrice(j.lastPrice) + '<span class="live-mark">' + markTxt + '</span>';
+        useLiveBtn.classList.remove('hidden');
+      })
+      .catch(function () {
+        if (mySeq !== priceSeq) return;
+        livePriceEl.className = 'live-muted';
+        livePriceEl.textContent = 'Live price unavailable';
+        useLiveBtn.classList.add('hidden');
+      });
+  }
+
+  function schedulePrice() { clearTimeout(priceTimer); priceTimer = setTimeout(fetchPrice, 400); }
+
+  if (symbolEl) symbolEl.addEventListener('input', schedulePrice);
+  if (useLiveBtn) {
+    useLiveBtn.addEventListener('click', function () {
+      if (!latestLive) return;
+      var p = latestLive.lastPrice != null ? latestLive.lastPrice : latestLive.markPrice;
+      document.getElementById('entry').value = p;
+      schedule();
+    });
+  }
+
+  // Quick-pick chips.
+  var chips = document.querySelectorAll('#symbolChips .chip');
+  chips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      symbolEl.value = c.getAttribute('data-sym');
+      chips.forEach(function (x) { x.classList.remove('active'); });
+      c.classList.add('active');
+      fetchPrice();
+      schedule();
+    });
+  });
+
+  // Refresh the live price periodically so it stays current.
+  setInterval(fetchPrice, 20000);
+
+  function fmtPrice(n) {
+    if (n == null || !isFinite(n)) return '—';
+    var abs = Math.abs(n);
+    var dp = abs >= 1000 ? 2 : abs >= 1 ? 3 : 6;
+    return '$' + n.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  }
+
+  // --- "Log this as a trade" -> prefill the journal form ---
+  var logBtn = document.getElementById('logTradeBtn');
+  if (logBtn) {
+    logBtn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var f = Object.fromEntries(new FormData(form).entries());
+      var q = new URLSearchParams();
+      q.set('symbol', f.symbol || '');
+      q.set('side', f.side || 'long');
+      if (f.entry) q.set('entry', f.entry);
+      if (f.stop) q.set('stop', f.stop);
+      if (f.leverage) q.set('leverage', f.leverage);
+      // size = computed quantity from the latest calculation, if available
+      if (lastResult && lastResult.sizer && isFinite(lastResult.sizer.quantity)) {
+        q.set('size', lastResult.sizer.quantity);
+      }
+      window.location.href = '/journal/new?' + q.toString();
+    });
+  }
+
   // Initial compute on load.
   initAccount();
+  fetchPrice();
   run();
 })();

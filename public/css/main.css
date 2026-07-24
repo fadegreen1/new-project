@@ -165,4 +165,15 @@ th { color: var(--muted); font-weight: 600; }
 
 .foot { color: var(--muted); font-size: 12px; text-align: center; padding: 24px 16px 40px; }
 .collapsible summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.opt { font-size: 12px; font-weight: 400; color: var(--muted); }
+#journalForm h2 { margin-bottom: 10px; }
 .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.chip {
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+}
+.chip:hover, .chip.active { border-color: var(--accent); background: #14243c; }
+.livewrap { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.live-muted { font-size: 12.5px; color: var(--muted); }
+.live-price { font-size: 13.5px; color: var(--text); font-weight: 600; }
+.live-mark { font-size: 12px; color: var(--muted); }
