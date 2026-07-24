@@ -27,11 +27,15 @@ app.get('/', (req, res) => {
 app.get('/scanner', (req, res) => {
   res.render('scanner', { title: 'Market Scanner' });
 });
+app.get('/backtest', (req, res) => {
+  res.render('backtest', { title: 'Backtest' });
+});
 
 // --- API ---
 app.use('/api', require('./src/routes/calc'));
 app.use('/api/account', require('./src/routes/account'));
 app.use('/api/scan', require('./src/routes/scan'));
+app.use('/api/backtest', require('./src/routes/backtest'));
 app.use('/api/telegram', require('./src/routes/telegram'));
 app.use('/api/journal', require('./src/routes/journalApi'));
 app.use('/journal', require('./src/routes/journalPages'));

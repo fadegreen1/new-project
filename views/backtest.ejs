@@ -1,0 +1,52 @@
+<%- include('partials/header') %>
+
+  <h1>Backtest</h1>
+  <p class="sub">Replays the setup score over past candles — with no peeking at the future — and shows the real hit-rate and expectancy (in R). This is how you find out whether a high score actually meant a better outcome, instead of just trusting it.</p>
+
+  <div class="card">
+    <div class="grid">
+      <div class="field">
+        <label for="symbol">Symbol</label>
+        <input id="symbol" value="BTC_USDT">
+      </div>
+      <div class="field">
+        <label for="interval">Timeframe</label>
+        <select id="interval">
+          <option value="Min15">15 minutes</option>
+          <option value="Min30">30 minutes</option>
+          <option value="Min60" selected>1 hour</option>
+          <option value="Hour4">4 hours</option>
+          <option value="Day1">1 day</option>
+        </select>
+        <div class="hint">Higher timeframes give more history per candle.</div>
+      </div>
+      <div class="field">
+        <label for="rr">Reward : risk target</label>
+        <input id="rr" type="number" step="0.1" value="1.5">
+        <div class="hint">Target = this × the 1.5×ATR stop.</div>
+      </div>
+      <div class="field">
+        <label for="minScore">Min score to "take"</label>
+        <input id="minScore" type="number" step="1" value="0">
+        <div class="hint">0 = test every setup (best for comparing score bands).</div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" id="runBtn" class="btn">▶ Run backtest</button>
+    </div>
+    <div class="hint" id="btMeta" style="margin-top:10px;"></div>
+  </div>
+
+  <div id="btResults"></div>
+
+  <div class="card">
+    <h2>How to read this — and its limits</h2>
+    <ul class="siglist">
+      <li><strong>R</strong> = multiples of what you risked. Avg R (expectancy) &gt; 0 means the edge was positive over this history.</li>
+      <li>The point: check that the <strong>high (70–100)</strong> score band beat the <strong>low</strong> band. If it didn't, the score isn't earning its keep on that market.</li>
+      <li><strong>Limits:</strong> in-sample past data (not a promise about the future); small samples are noise; only the candle setup is tested (funding/OI and BTC/HTF filters are live-only, so backtest scores run <em>lower</em> than live and the high band fills only over long history); a small fee is included but slippage isn't.</li>
+    </ul>
+  </div>
+
+<%- include('partials/footer') %>
+<script src="/static/js/backtest.js"></script>

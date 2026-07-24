@@ -124,8 +124,15 @@ function signalStrength(s, snap, price, atrLast) {
   switch (s.key) {
     case 'rsi_oversold': return snap.rsi != null ? clamp((30 - snap.rsi) / 20) : 0.6;
     case 'rsi_overbought': return snap.rsi != null ? clamp((snap.rsi - 70) / 20) : 0.6;
-    case 'breakout_up': return snap.priorHigh ? clamp((price - snap.priorHigh) / snap.priorHigh / 0.02) : 0.6;
-    case 'breakout_down': return snap.priorLow ? clamp((snap.priorLow - price) / snap.priorLow / 0.02) : 0.6;
+    // Breakout strength scaled by volatility: clearing the prior extreme by ~1
+    // ATR is a decisive break. Falls back to a 2%-relative measure if ATR is
+    // unavailable. This keeps genuine breakouts from being overridden by RSI.
+    case 'breakout_up':
+      if (!snap.priorHigh) return 0.6;
+      return atrLast ? clamp((price - snap.priorHigh) / atrLast) : clamp((price - snap.priorHigh) / snap.priorHigh / 0.02);
+    case 'breakout_down':
+      if (!snap.priorLow) return 0.6;
+      return atrLast ? clamp((snap.priorLow - price) / atrLast) : clamp((snap.priorLow - price) / snap.priorLow / 0.02);
     case 'trend_cross_up':
     case 'trend_cross_down':
       return (snap.emaFast != null && snap.emaSlow != null && atrLast)
