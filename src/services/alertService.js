@@ -99,6 +99,13 @@ function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
       lines.push('');
       lines.push(`${icon} ${r.symbol}  ${fmtPrice(r.lastPrice)}  — score ${r.score}/100 ${r.direction}${ctx}`);
       lines.push(`  regime ${r.regime}${r.volumeConfirmed ? ' · vol✔' : ''}`);
+      if (r.context && (r.context.btcRegime || r.context.htfRegime)) {
+        const c = r.context;
+        const bits = [];
+        if (c.btcRegime) bits.push(`BTC ${c.btcRegime}${c.fightingMarket ? ' ⚠fighting' : ''}`);
+        if (c.htfRegime && c.htfInterval) bits.push(`${c.htfInterval} ${c.htfRegime}${c.htfAligned ? ' ✔' : ''}`);
+        lines.push(`  context: ${bits.join(' · ')}`);
+      }
       if (r.positioning && r.positioning.fundingRate != null) {
         const p = r.positioning;
         lines.push(`  funding ${(p.fundingRate * 100).toFixed(3)}% (${p.fundingState} crowded${p.squeezeRisk ? ', ⚠ squeeze risk' : ''})`

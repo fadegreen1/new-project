@@ -25,13 +25,7 @@ function analyzeSetup(candles, opts = {}) {
   const i = close.length - 1;
 
   // --- context: trend regime from EMA(50) ---
-  const ema50 = ema(close, 50);
-  let regime = 'range';
-  if (ema50[i] != null && ema50[Math.max(0, i - 5)] != null) {
-    const slope = ema50[i] - ema50[i - 5];
-    if (close[i] > ema50[i] && slope > 0) regime = 'uptrend';
-    else if (close[i] < ema50[i] && slope < 0) regime = 'downtrend';
-  }
+  const regime = computeRegime(candles);
 
   // --- volatility + volume ---
   const atrArr = atr(high, low, close, 14);
@@ -83,6 +77,22 @@ function analyzeSetup(candles, opts = {}) {
     reasons: buildReasons({ regime, direction, volumeConfirmed, signals }),
     snapshot: base.snapshot,
   };
+}
+
+/**
+ * Trend regime from EMA(50): 'uptrend' | 'downtrend' | 'range'. Reused for the
+ * scan symbol, the BTC market filter, and higher-timeframe confirmation.
+ */
+function computeRegime(candles) {
+  const close = candles.close;
+  if (!Array.isArray(close) || close.length < 55) return 'range';
+  const i = close.length - 1;
+  const ema50 = ema(close, 50);
+  if (ema50[i] == null || ema50[Math.max(0, i - 5)] == null) return 'range';
+  const slope = ema50[i] - ema50[i - 5];
+  if (close[i] > ema50[i] && slope > 0) return 'uptrend';
+  if (close[i] < ema50[i] && slope < 0) return 'downtrend';
+  return 'range';
 }
 
 /**
@@ -143,4 +153,4 @@ function roundLike(n, ref) {
   return Math.round(n * f) / f;
 }
 
-module.exports = { analyzeSetup, scoreSetup };
+module.exports = { analyzeSetup, scoreSetup, computeRegime };

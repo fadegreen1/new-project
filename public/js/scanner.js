@@ -64,7 +64,11 @@
               r.withTrend ? '<span class="tag live">with trend</span>' : '';
     var vol = r.volumeConfirmed ? '<span class="tag live">vol ✔</span>' : '';
     var pos = r.positioning || {};
+    var cx = r.context || {};
     var squeeze = pos.squeezeRisk ? '<span class="tag stale">⚠ squeeze risk</span>' : '';
+    var mktTag = cx.fightingMarket ? '<span class="tag stale">⚠ vs BTC</span>' : '';
+    var htfTag = cx.htfAligned ? '<span class="tag live">HTF ✔</span>'
+               : (cx.htfNote && /against/.test(cx.htfNote)) ? '<span class="tag stale">⚠ HTF</span>' : '';
     var stopLine = r.suggestedStop != null
       ? '<div class="hint">Suggested stop ~' + fmtPrice(r.suggestedStop) + ' (1.5× ATR) · regime ' + esc(r.regime) + '</div>'
       : '<div class="hint">regime ' + esc(r.regime) + '</div>';
@@ -83,15 +87,23 @@
         '<span class="score ' + scoreCls(r.score) + '">' + r.score + '<small>/100</small></span>' +
       '</div>' +
       '<p class="sub" style="margin:4px 0 8px;">' + fmtPrice(r.lastPrice) + ' · ' + esc(r.direction) +
-        ' ' + ctx + ' ' + vol + ' ' + squeeze + '</p>' +
+        ' ' + ctx + ' ' + htfTag + ' ' + mktTag + ' ' + vol + ' ' + squeeze + '</p>' +
       '<ul class="siglist">' + rows + '</ul>' +
       stopLine +
+      contextLine(cx) +
       posLine +
       '<div class="btn-row"><a class="btn" href="' + link + '">Size this trade →</a></div>' +
       '</div>';
   }
 
   function scoreCls(s) { return s >= 70 ? 'score-hi' : s >= 45 ? 'score-mid' : 'score-lo'; }
+  function contextLine(cx) {
+    if (!cx || (!cx.btcRegime && !cx.htfRegime)) return '';
+    var parts = [];
+    if (cx.btcRegime) parts.push('BTC ' + esc(cx.btcRegime));
+    if (cx.htfRegime && cx.htfInterval) parts.push(esc(cx.htfInterval) + ' ' + esc(cx.htfRegime));
+    return '<div class="hint">Context: ' + parts.join(' · ') + '</div>';
+  }
   function fmtPrice(n) {
     if (n == null || !isFinite(n)) return '—';
     var abs = Math.abs(n), dp = abs >= 1000 ? 2 : abs >= 1 ? 3 : 6;
