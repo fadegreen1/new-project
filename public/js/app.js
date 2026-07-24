@@ -81,19 +81,20 @@
   }
 
   function renderSizer(s, input) {
-    els.pRisk.textContent = money(s.riskAmount);
+    els.pRisk.innerHTML = usd(s.riskAmount);
     els.pStopDist.textContent = pct(s.stopDistance);
-    els.pNotional.textContent = money(s.notional);
+    els.pNotional.innerHTML = usd(s.notional);
     els.pQty.textContent = num(s.quantity, 6);
-    els.pMargin.textContent = money(s.margin);
+    els.pMargin.innerHTML = usd(s.margin);
     els.pLev.textContent = input.leverage + '×';
   }
+  function usd(n) { return money(n) + ' <small>USDT</small>'; }
 
   function renderLiquidation(liq) {
     if (liq.available) {
       show(els.liqMetrics); hide(els.liqUnavailable);
-      els.liqPrice.textContent = money(liq.price);
-      els.liqBuffered.textContent = money(liq.bufferedPrice);
+      els.liqPrice.innerHTML = usd(liq.price);
+      els.liqBuffered.innerHTML = usd(liq.bufferedPrice);
       els.liqMmr.textContent = pct(liq.mmr, 3);
       els.liqTier.textContent = tierLabel(liq);
       els.liqTag.innerHTML = liqTag(liq);
