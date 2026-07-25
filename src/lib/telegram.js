@@ -19,25 +19,27 @@ function defaultChatId() {
   return process.env.TELEGRAM_CHAT_ID || null;
 }
 
-async function sendMessage(chatId, text, { parseMode, timeoutMs = 8000 } = {}) {
+async function sendMessage(chatId, text, { parseMode, replyMarkup, timeoutMs = 8000 } = {}) {
   if (!isConfigured()) throw notConfigured();
   if (!chatId) throw new Error('chatId is required to send a Telegram message');
 
   const url = `https://api.telegram.org/bot${token()}/sendMessage`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const payload = {
+    chat_id: chatId,
+    text,
+    parse_mode: parseMode,
+    disable_web_page_preview: true,
+  };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
   let res;
   try {
     res = await fetch(url, {
       method: 'POST',
       signal: controller.signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: parseMode,
-        disable_web_page_preview: true,
-      }),
+      body: JSON.stringify(payload),
     });
   } finally {
     clearTimeout(timer);
@@ -49,10 +51,15 @@ async function sendMessage(chatId, text, { parseMode, timeoutMs = 8000 } = {}) {
   return body.result;
 }
 
+/** Escape text for Telegram HTML parse mode. */
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+}
+
 function notConfigured() {
   const e = new Error('Telegram is not configured (set TELEGRAM_BOT_TOKEN).');
   e.code = 'NOT_CONFIGURED';
   return e;
 }
 
-module.exports = { isConfigured, defaultChatId, sendMessage };
+module.exports = { isConfigured, defaultChatId, sendMessage, escapeHtml };

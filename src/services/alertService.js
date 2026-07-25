@@ -2,6 +2,7 @@
 
 const { scanWatchlist } = require('./scanService');
 const telegram = require('../lib/telegram');
+const { escapeHtml } = require('../lib/telegram');
 const { isDbReady } = require('../config/db');
 const AlertState = require('../models/AlertState');
 
@@ -51,7 +52,11 @@ async function runAlerts(opts = {}) {
     return { sent: false, newSignals: totalNew, symbolsWithSignals: fresh.length, scannedAt: out.scannedAt, note: 'No TELEGRAM_CHAT_ID set; nothing sent.' };
   }
 
-  await telegram.sendMessage(chatId, formatScanMessage({ ...out, results: fresh }, { title: '🔔 New setups' }));
+  const payload = { ...out, results: fresh };
+  await telegram.sendMessage(chatId, formatScanMessage(payload, { title: '🔔 New setups' }), {
+    parseMode: 'HTML',
+    replyMarkup: scanKeyboard(payload),
+  });
   return { sent: true, newSignals: totalNew, symbolsWithSignals: fresh.length, scannedAt: out.scannedAt };
 }
 
@@ -85,9 +90,10 @@ const memKey = (a, b, c) => `${a}|${b}|${c}`;
  * Format a scan result as a Telegram/plain-text message. Reused by /scan
  * command and scheduled alerts.
  */
+// Clean HTML formatting for Telegram (parse_mode: HTML). Numbers are wrapped in
+// <code> for a tidy monospaced look; dynamic text is escaped.
 function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
-  const base = process.env.APP_BASE_URL ? process.env.APP_BASE_URL.replace(/\/$/, '') : null;
-  const lines = [`${title} · ${out.interval}`];
+  const lines = [`<b>${escapeHtml(title)}</b> · ${escapeHtml(out.interval)}`];
 
   const shown = out.results.filter((r) => r.score >= minScore && r.count > 0);
   if (!shown.length) {
@@ -95,41 +101,47 @@ function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
   } else {
     for (const r of shown) {
       const icon = r.direction === 'bullish' ? '🟢' : r.direction === 'bearish' ? '🔴' : '⚪️';
-      const ctx = r.counterTrend ? ' ⚠counter-trend' : r.withTrend ? ' ·with-trend' : '';
+      const ctx = r.counterTrend ? ' ⚠️ counter-trend' : r.withTrend ? ' · with-trend' : '';
       lines.push('');
-      lines.push(`${icon} ${r.symbol}  ${fmtPrice(r.lastPrice)}  — score ${r.score}/100 ${r.direction}${ctx}`);
-      lines.push(`  regime ${r.regime}${r.volumeConfirmed ? ' · vol✔' : ''}`);
-      if (r.context && (r.context.btcRegime || r.context.htfRegime)) {
-        const c = r.context;
-        const bits = [];
-        if (c.btcRegime) bits.push(`BTC ${c.btcRegime}${c.fightingMarket ? ' ⚠fighting' : ''}`);
-        if (c.htfRegime && c.htfInterval) bits.push(`${c.htfInterval} ${c.htfRegime}${c.htfAligned ? ' ✔' : ''}`);
-        lines.push(`  context: ${bits.join(' · ')}`);
-      }
+      lines.push(`${icon} <b>${escapeHtml(r.symbol)}</b>  <code>${fmtPrice(r.lastPrice)}</code>  —  <b>${r.score}</b>/100 ${escapeHtml(r.direction)}${ctx}`);
+
+      const meta = [`regime ${escapeHtml(r.regime)}`];
+      if (r.volumeConfirmed) meta.push('vol✔');
+      if (r.context && r.context.htfRegime && r.context.htfInterval) meta.push(`${escapeHtml(r.context.htfInterval)} ${escapeHtml(r.context.htfRegime)}${r.context.htfAligned ? '✔' : ''}`);
+      if (r.context && r.context.fightingMarket) meta.push('⚠️ vs BTC');
+      lines.push(`   <i>${meta.join(' · ')}</i>`);
+
       if (r.positioning && r.positioning.fundingRate != null) {
         const p = r.positioning;
-        lines.push(`  funding ${(p.fundingRate * 100).toFixed(3)}% (${p.fundingState} crowded${p.squeezeRisk ? ', ⚠ squeeze risk' : ''})`
+        lines.push(`   funding <code>${(p.fundingRate * 100).toFixed(3)}%</code> (${escapeHtml(p.fundingState)} crowded${p.squeezeRisk ? ', ⚠️ squeeze' : ''})`
           + (p.oiChangePct != null ? ` · OI ${p.oiChangePct >= 0 ? '+' : ''}${p.oiChangePct}%` : ''));
       }
       for (const s of r.signals) {
         const dir = s.direction === 'bullish' ? '↑' : s.direction === 'bearish' ? '↓' : '•';
-        lines.push(`  ${dir} ${s.label}: ${s.detail}`);
+        lines.push(`   ${dir} ${escapeHtml(s.label)}`);
       }
-      if (base && r.direction !== 'neutral') {
-        const side = r.direction === 'bearish' ? 'short' : 'long';
-        let link = `${base}/?symbol=${encodeURIComponent(r.symbol)}&side=${side}&entry=${r.lastPrice}`;
-        if (r.suggestedStop != null) link += `&stop=${r.suggestedStop}`;
-        lines.push(`  → Size it${r.suggestedStop != null ? ` (stop ~${fmtPrice(r.suggestedStop)})` : ''}: ${link}`);
-      }
+      if (r.suggestedStop != null) lines.push(`   🎯 suggested stop ~<code>${fmtPrice(r.suggestedStop)}</code>`);
     }
   }
-  if (out.errors && out.errors.length) {
-    lines.push('');
-    lines.push(`(${out.errors.length} symbol(s) could not be fetched)`);
-  }
+  if (out.errors && out.errors.length) lines.push(`\n<i>(${out.errors.length} symbol(s) unavailable)</i>`);
   lines.push('');
-  lines.push('Setups, not predictions — you decide, size with the calculator, log it.');
+  lines.push('<i>Setups, not predictions. You decide, size it, log it.</i>');
   return lines.join('\n');
+}
+
+/** Inline keyboard: one "Size {SYMBOL}" button per setup, linking to the calculator. */
+function scanKeyboard(out, { minScore = 0, limit = 6 } = {}) {
+  const base = process.env.APP_BASE_URL ? process.env.APP_BASE_URL.replace(/\/$/, '') : null;
+  if (!base) return undefined;
+  const shown = out.results.filter((r) => r.score >= minScore && r.count > 0 && r.direction !== 'neutral').slice(0, limit);
+  if (!shown.length) return undefined;
+  const rows = shown.map((r) => {
+    const side = r.direction === 'bearish' ? 'short' : 'long';
+    let url = `${base}/?symbol=${encodeURIComponent(r.symbol)}&side=${side}&entry=${r.lastPrice}`;
+    if (r.suggestedStop != null) url += `&stop=${r.suggestedStop}`;
+    return [{ text: `📐 Size ${r.symbol}`, url }];
+  });
+  return { inline_keyboard: rows };
 }
 
 function fmtPrice(n) {
@@ -139,4 +151,4 @@ function fmtPrice(n) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 
-module.exports = { runAlerts, formatScanMessage };
+module.exports = { runAlerts, formatScanMessage, scanKeyboard };

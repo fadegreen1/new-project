@@ -3,81 +3,134 @@
 const express = require('express');
 const router = express.Router();
 const telegram = require('../lib/telegram');
-const { fetchTicker } = require('../lib/mexcClient');
+const { escapeHtml } = require('../lib/telegram');
+const { fetchTicker, fetchFundingRate } = require('../lib/mexcClient');
+const { classifyFunding } = require('../lib/positioning');
 const { scanWatchlist } = require('../services/scanService');
-const { runAlerts, formatScanMessage } = require('../services/alertService');
+const { runAlerts, formatScanMessage, scanKeyboard } = require('../services/alertService');
+const watchlist = require('../services/watchlistService');
+const { runBacktest } = require('../services/backtestService');
+
+const BT_INTERVALS = ['Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
 
 const HELP = [
-  'MEXC Risk Scanner bot — read-only. It never trades.',
+  '<b>MEXC Risk Scanner</b> — read-only. It never trades.',
   '',
-  'Commands:',
-  '/scan — scan the watchlist for setups now',
-  '/price SYMBOL — live price, e.g. /price BTC_USDT',
-  '/id — show your chat id (for alerts setup)',
-  '/help — this message',
+  '<b>📡 Scan</b>',
+  '/scan <i>[symbols]</i> — scan your watchlist (or ones you list)',
+  '/top <i>[n]</i> — the n best setups (default 3)',
   '',
-  'Setups are not predictions. You decide, size with the calculator, and log it.',
+  '<b>⭐ Watchlist</b>',
+  '/watch SYMBOL — add (e.g. <code>/watch SOL_USDT</code>)',
+  '/unwatch SYMBOL — remove',
+  '/watchlist — show yours',
+  '',
+  '<b>🔎 Lookups</b>',
+  '/price SYMBOL — live price',
+  '/funding SYMBOL — funding &amp; positioning',
+  '/backtest SYMBOL <i>[tf]</i> — historical edge',
+  '',
+  '/id — your chat id · /help — this menu',
+  '',
+  '<i>Setups, not predictions.</i>',
 ].join('\n');
 
 /**
- * POST /api/telegram/webhook — receives Telegram updates. Because Telegram
- * POSTs here, this request also wakes a sleeping free-tier app, so commands
- * work on demand.
+ * POST /api/telegram/webhook — receives Telegram updates. The incoming webhook
+ * also wakes a sleeping free-tier app, so commands work on demand.
  */
 router.post('/webhook', async (req, res) => {
-  // Optional shared-secret check (set when registering the webhook).
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (secret && req.get('X-Telegram-Bot-Api-Secret-Token') !== secret) {
-    return res.sendStatus(401);
-  }
-  // Always 200 quickly so Telegram doesn't retry; do the work, then respond.
+  if (secret && req.get('X-Telegram-Bot-Api-Secret-Token') !== secret) return res.sendStatus(401);
+
   const msg = req.body && req.body.message;
   const chatId = msg && msg.chat && msg.chat.id;
   const text = (msg && msg.text ? String(msg.text) : '').trim();
-
-  if (!chatId || !text) return res.sendStatus(200);
-  if (!telegram.isConfigured()) return res.sendStatus(200);
+  if (!chatId || !text || !telegram.isConfigured()) return res.sendStatus(200);
 
   try {
     await handleCommand(text, chatId);
   } catch (err) {
-    try { await telegram.sendMessage(chatId, '⚠ ' + err.message); } catch { /* ignore */ }
+    try { await telegram.sendMessage(chatId, '⚠️ ' + escapeHtml(err.message), { parseMode: 'HTML' }); } catch { /* ignore */ }
   }
   res.sendStatus(200);
 });
 
 async function handleCommand(text, chatId) {
-  const [cmdRaw, ...args] = text.split(/\s+/);
-  const cmd = cmdRaw.toLowerCase().replace(/@.*$/, ''); // strip @botname
+  const parts = text.split(/\s+/);
+  const cmd = parts[0].toLowerCase().replace(/@.*$/, '');
+  const args = parts.slice(1);
+  const send = (t, extra) => telegram.sendMessage(chatId, t, { parseMode: 'HTML', ...(extra || {}) });
 
-  if (cmd === '/start' || cmd === '/help' || cmd === '/id') {
-    // Include the chat id so it can be copied into TELEGRAM_CHAT_ID for alerts.
-    return telegram.sendMessage(chatId, HELP + `\n\nYour chat id: ${chatId}\n(Set TELEGRAM_CHAT_ID to this to receive scheduled alerts.)`);
+  if (cmd === '/start' || cmd === '/help') {
+    return send(`${HELP}\n\n<i>Your chat id:</i> <code>${chatId}</code>`);
   }
+  if (cmd === '/id') {
+    return send(`Your chat id: <code>${chatId}</code>\n<i>(Set TELEGRAM_CHAT_ID to this for scheduled alerts.)</i>`);
+  }
+
   if (cmd === '/price') {
     const sym = (args[0] || 'BTC_USDT').toUpperCase();
     const t = await fetchTicker(sym);
-    const mark = t.markPrice != null ? `  (mark ${t.markPrice})` : '';
-    return telegram.sendMessage(chatId, `${sym}: ${t.lastPrice}${mark}`);
+    return send(`<b>${escapeHtml(sym)}</b>\nLast <code>${t.lastPrice}</code>` + (t.markPrice != null ? `\nMark <code>${t.markPrice}</code>` : ''));
   }
-  if (cmd === '/scan') {
-    const symbols = args.length ? args.map((s) => s.toUpperCase()) : undefined;
-    const out = await scanWatchlist(symbols, { interval: 'Min15' });
-    return telegram.sendMessage(chatId, formatScanMessage(out, { title: '📡 Scan' }));
+
+  if (cmd === '/funding') {
+    const sym = (args[0] || 'BTC_USDT').toUpperCase();
+    const [f, tk] = await Promise.all([fetchFundingRate(sym).catch(() => null), fetchTicker(sym).catch(() => null)]);
+    if (!f || f.fundingRate == null) return send(`No funding data for <b>${escapeHtml(sym)}</b>.`);
+    const c = classifyFunding(f.fundingRate);
+    return send(`<b>${escapeHtml(sym)}</b> — funding\n<code>${(f.fundingRate * 100).toFixed(4)}%</code> · ${escapeHtml(c.state)} crowded (${escapeHtml(c.level)})`
+      + (tk && tk.openInterest != null ? `\nOpen interest: <code>${tk.openInterest}</code>` : ''));
   }
-  return telegram.sendMessage(chatId, "Unknown command.\n\n" + HELP);
+
+  if (cmd === '/watch') {
+    const r = await watchlist.add(chatId, args[0]);
+    if (!r.ok) return send('⚠️ ' + escapeHtml(r.error));
+    return send(`✅ ${escapeHtml(r.note || 'Added.')}\nWatchlist: <code>${escapeHtml(r.symbols.join(', ') || 'empty')}</code>`);
+  }
+  if (cmd === '/unwatch') {
+    const r = await watchlist.remove(chatId, args[0]);
+    return send(`${r.removed ? '✅ Removed.' : 'Not on your list.'}\nWatchlist: <code>${escapeHtml(r.symbols.join(', ') || 'empty')}</code>`);
+  }
+  if (cmd === '/watchlist') {
+    const s = await watchlist.getSymbols(chatId);
+    return send(`Your watchlist: <code>${escapeHtml(s.join(', ') || 'empty (using default)')}</code>`);
+  }
+
+  if (cmd === '/scan' || cmd === '/top') {
+    const nums = args.filter((a) => /^\d+$/.test(a));
+    const symArgs = args.filter((a) => !/^\d+$/.test(a)).map((s) => s.toUpperCase());
+    const syms = symArgs.length ? symArgs : await watchlist.getEffective(chatId);
+    const out = await scanWatchlist(syms, { interval: 'Min15' });
+    if (cmd === '/top') {
+      const n = Math.max(1, Math.min(10, parseInt(nums[0], 10) || 3));
+      out.results = out.results.filter((r) => r.count > 0).slice(0, n);
+    }
+    return send(formatScanMessage(out, { title: cmd === '/top' ? '🏆 Top setups' : '📡 Scan' }), { replyMarkup: scanKeyboard(out) });
+  }
+
+  if (cmd === '/backtest') {
+    const sym = (args[0] || 'BTC_USDT').toUpperCase();
+    const tf = args[1] && BT_INTERVALS.includes(args[1]) ? args[1] : 'Min60';
+    const r = await runBacktest(sym, { interval: tf });
+    const s = r.summary;
+    if (!s.count) return send(`<b>${escapeHtml(sym)}</b> backtest (${tf}): not enough data or no trades.`);
+    const band = (k) => { const a = r.byScoreBand[k]; return a && a.count ? `${k.split(' ')[0]}: ${a.count} trades · ${Math.round((a.winRate || 0) * 100)}% win · ${a.avgR >= 0 ? '+' : ''}${a.avgR}R` : null; };
+    const bands = [band('high (70-100)'), band('mid (45-69)'), band('low (0-44)')].filter(Boolean).join('\n');
+    return send(`<b>${escapeHtml(sym)}</b> backtest · ${tf} · ${r.bars} candles\nTrades <b>${s.count}</b> · win <b>${Math.round((s.winRate || 0) * 100)}%</b> · expectancy <b>${s.avgR >= 0 ? '+' : ''}${s.avgR}R</b>\n\n<i>By score band:</i>\n${escapeHtml(bands) || '—'}\n\n<i>Past data only — not a prediction.</i>`);
+  }
+
+  return send('Unknown command.\n\n' + HELP);
 }
 
 /**
- * POST/GET /api/telegram/run — trigger a scheduled alert scan. This is what an
- * external cron pinger calls every few minutes to wake the app and push new
- * setups. Protected by CRON_SECRET when set.
+ * POST/GET /api/telegram/run — trigger a scheduled alert scan (external cron).
+ * Protected by CRON_SECRET when set.
  */
 async function runHandler(req, res) {
   const secret = process.env.CRON_SECRET;
-  if (secret && req.query.token !== secret) {
-    return res.status(401).json({ ok: false, error: 'bad token' });
-  }
+  if (secret && req.query.token !== secret) return res.status(401).json({ ok: false, error: 'bad token' });
   try {
     const summary = await runAlerts({});
     res.json({ ok: true, ...summary });
