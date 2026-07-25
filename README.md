@@ -132,6 +132,17 @@ symbol/signal with a cooldown, persisted in Mongo so cold starts don't spam).
 
 The bot is strictly read-only — it never places, modifies, or cancels orders.
 
+### Per-user balances (privacy)
+
+The **web** balance feature is OFF by default (`WEB_ACCOUNT_ENABLED=false`)
+because the site has no per-user login — a server key would show the owner's
+balance to every visitor. Instead, per-user balances live in the **bot**: each
+user connects their own **view-only** MEXC key with `/connect KEY SECRET`, it is
+**AES-256 encrypted at rest**, and `/balance` shows only their own wallet. The
+bot deletes the message containing the key immediately. Enable with
+`USER_KEYS_ENABLED=true` + a strong `ENCRYPTION_KEY`; `/disconnect` removes a
+stored key. Only view-only keys should ever be used.
+
 ## Deploy from a browser (no terminal — works from mobile)
 
 This is a long-running Express server, so use **Render** (not Vercel, which is

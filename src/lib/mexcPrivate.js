@@ -18,7 +18,10 @@ const crypto = require('crypto');
 
 const BASE = process.env.MEXC_CONTRACT_BASE_URL || 'https://contract.mexc.com';
 
-function creds() {
+function creds(override) {
+  if (override && override.key && override.secret) {
+    return { key: override.key, secret: override.secret, configured: true };
+  }
   const key = process.env.MEXC_API_KEY;
   const secret = process.env.MEXC_API_SECRET;
   return { key, secret, configured: Boolean(key && secret) };
@@ -43,8 +46,8 @@ function sign(secret, accessKey, reqTime, paramString) {
  * Perform a signed GET against a private contract endpoint.
  * @returns {Promise<any>} the endpoint's `data` payload
  */
-async function privateGet(path, params = {}, { timeoutMs = 10000 } = {}) {
-  const { key, secret, configured } = creds();
+async function privateGet(path, params = {}, { timeoutMs = 10000, override } = {}) {
+  const { key, secret, configured } = creds(override);
   if (!configured) throw notConfigured();
 
   const reqTime = Date.now().toString();
@@ -98,8 +101,8 @@ async function privateGet(path, params = {}, { timeoutMs = 10000 } = {}) {
  * Read account assets and return the USDT wallet summary.
  * Endpoint: GET /api/v1/private/account/assets (read-only).
  */
-async function getUsdtBalance() {
-  const data = await privateGet('/api/v1/private/account/assets');
+async function getUsdtBalance(override) {
+  const data = await privateGet('/api/v1/private/account/assets', {}, { override });
   const list = Array.isArray(data) ? data : [data];
   const usdt = list.find((a) => a && String(a.currency).toUpperCase() === 'USDT');
   if (!usdt) throw upstream('No USDT balance found on the account.');

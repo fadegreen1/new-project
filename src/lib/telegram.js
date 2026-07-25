@@ -68,6 +68,18 @@ async function answerCallback(callbackQueryId, text) {
   } catch { /* ignore */ }
 }
 
+/** Delete a message (used to wipe a secret out of the chat). Best-effort. */
+async function deleteMessage(chatId, messageId) {
+  if (!isConfigured() || !chatId || !messageId) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${token()}/deleteMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+    });
+  } catch { /* ignore */ }
+}
+
 /** Register the bot's slash-command menu (the "/" list users see). Best-effort. */
 async function setMyCommands(commands) {
   if (!isConfigured()) return;
@@ -87,4 +99,4 @@ function notConfigured() {
   return e;
 }
 
-module.exports = { isConfigured, defaultChatId, sendMessage, escapeHtml, answerCallback, setMyCommands };
+module.exports = { isConfigured, defaultChatId, sendMessage, escapeHtml, answerCallback, setMyCommands, deleteMessage };

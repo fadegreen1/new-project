@@ -18,6 +18,8 @@ const { fetchKlines } = require('../lib/mexcClient');
 const { computeRegime } = require('../lib/setup');
 const { getMatrix } = require('../services/mtfService');
 const { getCorrelations } = require('../services/correlationService');
+const { getUsdtBalance } = require('../lib/mexcPrivate');
+const userKeys = require('../services/userKeyService');
 
 const BT_INTERVALS = ['Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
 
@@ -86,6 +88,12 @@ const HELP = [
   '<i>Setups, not predictions.</i>',
 ].join('\n');
 
+function getHelp() {
+  return HELP + (userKeys.isEnabled()
+    ? '\n\n<b>💰 Account</b> (read-only, encrypted)\n/connect KEY SECRET · /balance · /disconnect'
+    : '');
+}
+
 /**
  * POST /api/telegram/webhook — receives Telegram updates (messages and inline
  * button taps). The incoming webhook also wakes a sleeping free-tier app.
@@ -113,7 +121,7 @@ router.post('/webhook', async (req, res) => {
   if (!chatId || !text) return res.sendStatus(200);
 
   try {
-    await handleCommand(text, chatId);
+    await handleCommand(text, chatId, { messageId: msg.message_id });
   } catch (err) {
     try { await telegram.sendMessage(chatId, '⚠️ ' + escapeHtml(err.message), { parseMode: 'HTML' }); } catch { /* ignore */ }
   }
@@ -132,7 +140,7 @@ function symbolKeyboard(sym) {
   return { inline_keyboard: rows };
 }
 
-async function handleCommand(text, chatId) {
+async function handleCommand(text, chatId, meta = {}) {
   const parts = text.split(/\s+/);
   const cmd = parts[0].toLowerCase().replace(/@.*$/, '');
   const args = parts.slice(1);
@@ -142,7 +150,7 @@ async function handleCommand(text, chatId) {
     return send(`${WELCOME}\n\n<i>Your chat id:</i> <code>${chatId}</code>`, { replyMarkup: mainMenuKeyboard() });
   }
   if (cmd === '/help') {
-    return send(HELP, { replyMarkup: mainMenuKeyboard() });
+    return send(getHelp(), { replyMarkup: mainMenuKeyboard() });
   }
   if (cmd === '/id') {
     return send(`Your chat id: <code>${chatId}</code>\n<i>(Set TELEGRAM_CHAT_ID to this for scheduled alerts.)</i>`);
@@ -292,7 +300,42 @@ async function handleCommand(text, chatId) {
     return send(lines.join('\n'));
   }
 
-  return send('Unknown command.\n\n' + HELP);
+  if (cmd === '/connect') {
+    // Always wipe the message (it contains the secret), even if we can't store.
+    if (meta.messageId) await telegram.deleteMessage(chatId, meta.messageId);
+    const reason = userKeys.unavailableReason();
+    if (reason) return send('⚠️ ' + escapeHtml(reason));
+    if (args.length < 2) {
+      return send('🔐 <b>Connect your MEXC account (read-only)</b>\n\nSend:\n<code>/connect APIKEY APISECRET</code>\n\n⚠️ Use a <b>VIEW-ONLY</b> key — no trade, no withdraw. Your message is deleted automatically so the secret doesn\'t linger in the chat.');
+    }
+    const [apiKey, apiSecret] = args;
+    try {
+      const bal = await getUsdtBalance({ key: apiKey, secret: apiSecret }); // verify before storing
+      await userKeys.connect(chatId, apiKey, apiSecret);
+      return send(`✅ <b>Connected</b> — your key is stored encrypted.\n\n💰 Available: <code>${bal.availableBalance}</code> USDT\n\n<i>/balance anytime · /disconnect to remove.</i>`);
+    } catch (e) {
+      return send('⚠️ Could not connect: ' + escapeHtml(e.message) + '\n\n<i>Double-check it\'s a valid view-only key. Your message was deleted.</i>');
+    }
+  }
+
+  if (cmd === '/balance') {
+    if (!userKeys.isEnabled()) return send('⚠️ ' + escapeHtml(userKeys.unavailableReason() || 'Account features are off.'));
+    const creds = await userKeys.get(chatId);
+    if (!creds) return send('No MEXC key connected yet.\n\nSend <code>/connect APIKEY APISECRET</code> with a <b>view-only</b> key to see your balance.');
+    try {
+      const bal = await getUsdtBalance(creds);
+      return send(`💰 <b>Your MEXC balance</b>\n\nAvailable: <code>${bal.availableBalance}</code> USDT\nEquity: <code>${bal.equity}</code> USDT`);
+    } catch (e) {
+      return send('⚠️ Could not fetch balance: ' + escapeHtml(e.message));
+    }
+  }
+
+  if (cmd === '/disconnect') {
+    const removed = await userKeys.disconnect(chatId).catch(() => false);
+    return send(removed ? '✅ Your stored key has been deleted.' : 'No key was connected.');
+  }
+
+  return send('Unknown command.\n\n' + getHelp());
 }
 
 function riskMsg(source, winRate, payoff, riskPct, ror, sug) {
@@ -328,7 +371,15 @@ router.post('/run', runHandler);
 // Register the "/" command menu with Telegram (called once on startup).
 async function registerCommands() {
   if (!telegram.isConfigured()) return false;
-  return telegram.setMyCommands(BOT_COMMANDS);
+  const list = BOT_COMMANDS.slice();
+  if (userKeys.isEnabled()) {
+    list.push(
+      { command: 'balance', description: 'Your MEXC balance (view-only)' },
+      { command: 'connect', description: 'Connect a view-only MEXC key' },
+      { command: 'disconnect', description: 'Remove your stored key' }
+    );
+  }
+  return telegram.setMyCommands(list);
 }
 router.registerCommands = registerCommands;
 
