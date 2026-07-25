@@ -4,7 +4,17 @@ const { fetchKlines, fetchFundingRate, fetchTicker } = require('../lib/mexcClien
 const { analyzeSetup, computeRegime } = require('../lib/setup');
 const { positioningAdjust } = require('../lib/positioning');
 const { higherTimeframe, marketFilterAdjust, htfAdjust } = require('../lib/context');
+const { classifyRegime } = require('../lib/marketRegime');
+const { fakeoutProbability } = require('../lib/fakeout');
+const { blendConfidence, gradeFor, deriveFactors } = require('../lib/confidence');
+const { entryZone, takeProfits, expiresInMin } = require('../lib/tradePlan');
+const { explainSetup } = require('../lib/explain');
+const { getEdge } = require('./edgeService');
 const oiService = require('./oiService');
+
+// Feature flag: the confidence/quality layer. On by default; set to 'false' to
+// return to the plain scored scan (fully backward-compatible).
+const CONFIDENCE_ENGINE = process.env.CONFIDENCE_ENGINE !== 'false';
 
 const DEFAULT_WATCHLIST = ['BTC_USDT', 'ETH_USDT', 'SOL_USDT', 'XRP_USDT', 'DOGE_USDT'];
 
@@ -72,7 +82,36 @@ async function scanSymbol(symbol, { interval = 'Min15', enabled, market } = {}) 
     fightingMarket: mkt.adjust < 0,
   };
 
-  return { symbol: sym, interval, ...analysis, score, positioning, context, reasons };
+  const base = { symbol: sym, interval, ...analysis, score, positioning, context, reasons };
+  if (!CONFIDENCE_ENGINE || opts.confidence === false) return base;
+
+  // --- Confidence / quality layer ---
+  const edgeMode = opts.edgeMode || 'cache'; // 'cache' keeps interactive scans fast
+  let edge = null;
+  if (edgeMode !== 'off') edge = await getEdge(sym, interval, { compute: edgeMode === 'full' }).catch(() => null);
+
+  const regimeDetail = classifyRegime(candles);
+  const fakeout = fakeoutProbability(candles, { direction: analysis.direction });
+  const factors = deriveFactors({
+    direction: analysis.direction,
+    withTrend: analysis.withTrend,
+    counterTrend: analysis.counterTrend,
+    volumeConfirmed: analysis.volumeConfirmed,
+    context: base.context,
+    positioning,
+    edge,
+    regime: regimeDetail,
+    fakeout,
+  });
+  const { confidence, contributions } = blendConfidence(factors);
+  const grade = gradeFor(confidence, edge ? edge.verdict : 'unproven');
+  const plan = analysis.direction !== 'neutral'
+    ? { entry: entryZone(analysis.lastPrice, analysis.atr, analysis.direction), takeProfits: takeProfits(analysis.lastPrice, analysis.atr, analysis.direction, confidence) }
+    : null;
+
+  const enriched = { ...base, edge, confidence, contributions, grade, regimeDetail, fakeout, plan, expiresInMin: expiresInMin(interval) };
+  enriched.explanation = explainSetup(enriched);
+  return enriched;
 }
 
 /**

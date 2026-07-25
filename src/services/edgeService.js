@@ -26,13 +26,20 @@ function classifyEdge(summary, { minSample = MIN_SAMPLE, minExpectancy = MIN_EXP
 
 /**
  * Historical edge for a symbol+interval, backtest-cached.
+ * @param {object} [opts]
+ * @param {boolean} [opts.compute=true] when false, only read cache (never run a
+ *        backtest) — used to keep interactive scans non-blocking.
  * @returns {Promise<{verdict:string, count:number, avgR:number|null, winRate:number|null, cached:boolean}>}
  */
-async function getEdge(symbol, interval) {
+async function getEdge(symbol, interval, { compute = true } = {}) {
   const key = `${symbol}|${interval}`;
   const cached = await readCache(symbol, interval, key);
   if (cached && Date.now() - new Date(cached.computedAt).getTime() < TTL_MS) {
     return { ...classifyEdge(cached.summary), cached: true };
+  }
+  if (!compute) {
+    // Cache-only: return stale cache if we have it, else 'unproven' (no backtest).
+    return cached ? { ...classifyEdge(cached.summary), cached: true, stale: true } : { verdict: 'unproven', count: 0, avgR: null, winRate: null, pending: true };
   }
   try {
     const bt = await runBacktest(symbol, { interval });

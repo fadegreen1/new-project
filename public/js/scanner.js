@@ -81,6 +81,22 @@
       if (pos.note) posLine += '<div class="hint">' + esc(pos.note) + '</div>';
     }
 
+    var confBlock = '';
+    if (r.confidence != null) {
+      var gcls = r.grade && r.grade.charAt(0) === 'A' ? 'score-hi' : r.grade === 'B' ? 'score-mid' : 'score-lo';
+      confBlock = '<div class="conf-row"><span class="conf ' + scoreCls(r.confidence) + '">' + r.confidence + '%<small> confidence</small></span>' +
+        '<span class="grade ' + gcls + '">' + esc(r.grade || '') + '</span></div>';
+      if (r.regimeDetail) confBlock += '<div class="hint">Regime: ' + esc(r.regimeDetail.label) +
+        (r.fakeout ? ' · Fakeout ' + Math.round(r.fakeout.probability * 100) + '%' : '') + '</div>';
+    }
+    var planBlock = '';
+    if (r.plan && r.plan.entry) {
+      planBlock += '<div class="hint">Entry ' + fmtPrice(r.plan.entry.acceptableLow) + '–' + fmtPrice(r.plan.entry.acceptableHigh) + '</div>';
+      if (r.plan.takeProfits) planBlock += '<div class="hint">TP ' + r.plan.takeProfits.map(function (t) { return fmtPrice(t.level) + ' (' + t.probability + '%)'; }).join(' / ') + '</div>';
+    }
+    if (r.expiresInMin) planBlock += '<div class="hint">Signal expires ~' + r.expiresInMin + ' min</div>';
+    var explainBlock = r.explanation ? '<p class="explain-text">' + esc(r.explanation) + '</p>' : '';
+
     return '<div class="card">' +
       '<div class="scan-head">' +
         '<h2 style="margin:0;">' + esc(disp(r.symbol)) + '</h2>' +
@@ -88,10 +104,13 @@
       '</div>' +
       '<p class="sub" style="margin:4px 0 8px;">' + fmtPrice(r.lastPrice) + ' · ' + esc(r.direction) +
         ' ' + ctx + ' ' + htfTag + ' ' + mktTag + ' ' + vol + ' ' + squeeze + '</p>' +
+      confBlock +
       '<ul class="siglist">' + rows + '</ul>' +
       stopLine +
       contextLine(cx) +
       posLine +
+      planBlock +
+      explainBlock +
       '<div class="btn-row"><a class="btn" href="' + link + '">Size this trade →</a></div>' +
       '</div>';
   }

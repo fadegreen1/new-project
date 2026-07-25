@@ -95,6 +95,20 @@ the calculator, prefilled, so the trade gets sized properly.
 - Signal math (`src/lib/indicators.js`, `src/lib/signals.js`) is pure and
   unit-tested; the scanner reads only public MEXC candles.
 
+### Confidence engine (quality layer)
+
+On top of the 0–100 score, each setup gets a separate **AI Confidence %** — a
+transparent, weighted blend (never a mirror of the score) of trend, HTF & BTC
+agreement, volume, funding/OI positioning, historical expectancy, volatility,
+fakeout resistance, and regime fit, with a **letter grade (A+–D)**. It also
+produces an expanded **market regime**, a **fake-breakout probability**, a
+**smart entry zone**, **TP1/2/3** with rough probabilities, a **signal-expiry**
+estimate, and a **natural-language explanation**. Pure, unit-tested modules
+(`confidence.js`, `marketRegime.js`, `fakeout.js`, `tradePlan.js`, `explain.js`),
+behind the `CONFIDENCE_ENGINE` flag (on by default; `false` restores the plain
+scan). Interactive scans read the historical edge from cache to stay fast; alert
+scans compute it fully.
+
 **Telegram bot** turns this into alerts that reach your phone, and solves the
 free-tier sleep problem: because Telegram POSTs to the webhook, that request
 wakes a sleeping app, so commands work on demand.
