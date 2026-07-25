@@ -7,8 +7,10 @@ const { DEFAULT_WATCHLIST } = require('./scanService');
 const MAX_SYMBOLS = 15;
 const mem = new Map(); // chatId -> symbols[] (fallback when Mongo is down)
 
+const { toApiSymbol } = require('../lib/symbol');
+
 function normalize(sym) {
-  return String(sym || '').trim().toUpperCase();
+  return toApiSymbol(sym);
 }
 
 /** A chat's saved symbols, or [] if none saved. */

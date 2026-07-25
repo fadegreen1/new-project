@@ -4,13 +4,14 @@ const express = require('express');
 const router = express.Router();
 const { evaluate } = require('../services/riskService');
 const { fetchContractDetail, fetchTicker, buildTierTable, selectMmr } = require('../lib/mexcClient');
+const { toApiSymbol } = require('../lib/symbol');
 
 /**
  * GET /api/price?symbol=BTC_USDT — live market price for a symbol (public,
  * no auth). Returns last price and mark (fair) price.
  */
 router.get('/price', async (req, res) => {
-  const symbol = String(req.query.symbol || '').trim().toUpperCase();
+  const symbol = toApiSymbol(req.query.symbol || '');
   if (!symbol) return res.status(400).json({ ok: false, error: 'symbol is required' });
   try {
     const t = await fetchTicker(symbol);
@@ -26,7 +27,7 @@ router.get('/price', async (req, res) => {
  * parser can be verified from a phone with no terminal. Read-only.
  */
 router.get('/mexc-check', async (req, res) => {
-  const symbol = String(req.query.symbol || 'BTC_USDT').toUpperCase();
+  const symbol = toApiSymbol(req.query.symbol || 'BTC_USDT');
   try {
     const detail = await fetchContractDetail(symbol);
     const rawFields = {};
@@ -86,7 +87,7 @@ function coerceInput(b) {
     stop: num(b.stop),
     leverage: num(b.leverage),
     side: String(b.side || 'long').toLowerCase(),
-    symbol: b.symbol,
+    symbol: toApiSymbol(b.symbol),
     marginMode: String(b.marginMode || 'isolated').toLowerCase(),
     mmrOverride: b.mmrOverride === '' || b.mmrOverride == null ? null : Number(b.mmrOverride),
   };

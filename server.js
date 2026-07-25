@@ -16,6 +16,9 @@ const app = express();
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
+// Display helper for templates: show symbols as BTC/USDT (API uses BTC_USDT).
+app.locals.disp = require('./src/lib/symbol').toDisplaySymbol;
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/static', express.static(path.join(__dirname, 'public')));

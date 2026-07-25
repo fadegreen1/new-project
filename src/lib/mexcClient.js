@@ -35,7 +35,7 @@ async function fetchContractDetail(symbol, { timeoutMs = 10000, url = DEFAULT_UR
   if (!symbol || typeof symbol !== 'string') {
     throw badReq('symbol is required');
   }
-  const sym = symbol.trim().toUpperCase();
+  const sym = symbol.trim().toUpperCase().replace(/\//g, "_");
   const target = `${url}?symbol=${encodeURIComponent(sym)}`;
 
   const controller = new AbortController();
@@ -92,7 +92,7 @@ async function fetchContractDetail(symbol, { timeoutMs = 10000, url = DEFAULT_UR
  */
 async function fetchTicker(symbol, { timeoutMs = 8000 } = {}) {
   if (!symbol || typeof symbol !== 'string') throw badReq('symbol is required');
-  const sym = symbol.trim().toUpperCase();
+  const sym = symbol.trim().toUpperCase().replace(/\//g, "_");
   const base = (DEFAULT_URL.split('/api/')[0]) || 'https://contract.mexc.com';
   const target = `${base}/api/v1/contract/ticker?symbol=${encodeURIComponent(sym)}`;
 
@@ -132,7 +132,7 @@ async function fetchTicker(symbol, { timeoutMs = 8000 } = {}) {
  */
 async function fetchFundingRate(symbol, { timeoutMs = 8000 } = {}) {
   if (!symbol || typeof symbol !== 'string') throw badReq('symbol is required');
-  const sym = symbol.trim().toUpperCase();
+  const sym = symbol.trim().toUpperCase().replace(/\//g, "_");
   const base = (DEFAULT_URL.split('/api/')[0]) || 'https://contract.mexc.com';
   const target = `${base}/api/v1/contract/funding_rate/${encodeURIComponent(sym)}`;
 
@@ -164,7 +164,7 @@ async function fetchFundingRate(symbol, { timeoutMs = 8000 } = {}) {
  */
 async function fetchKlines(symbol, { interval = 'Min15', timeoutMs = 10000, limit } = {}) {
   if (!symbol || typeof symbol !== 'string') throw badReq('symbol is required');
-  const sym = symbol.trim().toUpperCase();
+  const sym = symbol.trim().toUpperCase().replace(/\//g, "_");
   const base = (DEFAULT_URL.split('/api/')[0]) || 'https://contract.mexc.com';
   const target = `${base}/api/v1/contract/kline/${encodeURIComponent(sym)}?interval=${encodeURIComponent(interval)}`;
 

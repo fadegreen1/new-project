@@ -44,7 +44,7 @@
     });
     if (quiet.length) {
       html += '<div class="card"><h2>Quiet</h2><p class="sub" style="margin:0;">' +
-        quiet.map(function (r) { return esc(r.symbol); }).join(', ') + ' — no setups.</p></div>';
+        quiet.map(function (r) { return esc(disp(r.symbol)); }).join(', ') + ' — no setups.</p></div>';
     }
     results.innerHTML = html;
   }
@@ -83,7 +83,7 @@
 
     return '<div class="card">' +
       '<div class="scan-head">' +
-        '<h2 style="margin:0;">' + esc(r.symbol) + '</h2>' +
+        '<h2 style="margin:0;">' + esc(disp(r.symbol)) + '</h2>' +
         '<span class="score ' + scoreCls(r.score) + '">' + r.score + '<small>/100</small></span>' +
       '</div>' +
       '<p class="sub" style="margin:4px 0 8px;">' + fmtPrice(r.lastPrice) + ' · ' + esc(r.direction) +
@@ -97,6 +97,7 @@
   }
 
   function scoreCls(s) { return s >= 70 ? 'score-hi' : s >= 45 ? 'score-mid' : 'score-lo'; }
+  function disp(s) { return String(s).replace(/_/g, '/'); }
   function contextLine(cx) {
     if (!cx || (!cx.btcRegime && !cx.htfRegime)) return '';
     var parts = [];

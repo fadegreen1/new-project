@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const { runBacktest } = require('../services/backtestService');
+const { toApiSymbol } = require('../lib/symbol');
 
 const ALLOWED_INTERVALS = ['Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
 
@@ -11,7 +12,7 @@ const ALLOWED_INTERVALS = ['Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
  * Walk-forward backtest of the technical setup score. Read-only.
  */
 router.get('/', async (req, res) => {
-  const symbol = String(req.query.symbol || '').trim().toUpperCase();
+  const symbol = toApiSymbol(req.query.symbol || '');
   if (!symbol) return res.status(400).json({ ok: false, error: 'symbol is required' });
   const interval = ALLOWED_INTERVALS.includes(req.query.interval) ? req.query.interval : 'Min60';
 

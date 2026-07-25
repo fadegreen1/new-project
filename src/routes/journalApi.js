@@ -5,6 +5,7 @@ const router = express.Router();
 const JournalEntry = require('../models/JournalEntry');
 const { computeReview } = require('../lib/journalStats');
 const { estimatePnl } = require('../lib/tradeMath');
+const { toApiSymbol } = require('../lib/symbol');
 const { isDbReady } = require('../config/db');
 
 // Every journal endpoint needs the database. Fail clearly if it's down.
@@ -103,6 +104,7 @@ function sanitize(b) {
   for (const f of strFields) {
     if (b[f] != null) out[f] = String(b[f]);
   }
+  if (out.symbol) out.symbol = toApiSymbol(out.symbol); // store in API form (underscore)
   if (b.followedPlan != null && b.followedPlan !== '') {
     out.followedPlan = b.followedPlan === true || b.followedPlan === 'true' || b.followedPlan === 'on';
   }

@@ -4,6 +4,7 @@ const { computePositionSize } = require('../lib/positionSizer');
 const { computeLiquidation } = require('../lib/liquidation');
 const { computeSafety } = require('../lib/safety');
 const { getTierTable, selectMmr } = require('./tierService');
+const { toApiSymbol, toDisplaySymbol } = require('../lib/symbol');
 
 const MARK_PRICE_WARNING =
   'Liquidation triggers on MARK price, not last price. MEXC uses the mark ' +
@@ -30,7 +31,8 @@ const MARK_PRICE_WARNING =
  */
 async function evaluate(input) {
   const marginMode = (input.marginMode || 'isolated').toLowerCase();
-  const symbol = String(input.symbol || '').trim().toUpperCase();
+  const symbol = toApiSymbol(input.symbol);
+  const symDisp = toDisplaySymbol(symbol);
 
   // --- Module 1: always computed. Throws on validation error. ---
   const sizer = computePositionSize({
@@ -104,7 +106,7 @@ async function evaluate(input) {
     } else {
       result.liquidation.status = 'mmr-unavailable';
       result.liquidation.message =
-        `Could not obtain a maintenance margin rate for ${symbol}: ${err.message}. ` +
+        `Could not obtain a maintenance margin rate for ${symDisp}: ${err.message}. ` +
         'Liquidation and the safety ratio are withheld rather than guessed. You ' +
         'may supply a manual MMR to get a clearly-labelled ESTIMATE.';
       result.safety.message = result.liquidation.message;

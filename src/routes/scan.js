@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const { scanWatchlist, DEFAULT_WATCHLIST } = require('../services/scanService');
+const { toApiSymbol } = require('../lib/symbol');
 
 const ALLOWED_INTERVALS = ['Min5', 'Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
 
@@ -25,7 +26,7 @@ function parseSymbols(raw) {
   if (!raw) return DEFAULT_WATCHLIST;
   const list = String(raw)
     .split(',')
-    .map((s) => s.trim().toUpperCase())
+    .map((s) => toApiSymbol(s))
     .filter(Boolean)
     .slice(0, 20); // guard: cap the batch size
   return list.length ? list : DEFAULT_WATCHLIST;

@@ -12,13 +12,13 @@
     <div class="grid">
       <div class="field">
         <label for="symbol">Symbol</label>
-        <input id="symbol" name="symbol" value="<%= qv('symbol','BTC_USDT') %>" inputmode="text">
+        <input id="symbol" name="symbol" value="<%= disp(qv('symbol','BTC/USDT')) %>" inputmode="text">
         <div class="pill-row" id="symbolChips">
-          <button type="button" class="chip" data-sym="BTC_USDT">BTC</button>
-          <button type="button" class="chip" data-sym="ETH_USDT">ETH</button>
-          <button type="button" class="chip" data-sym="SOL_USDT">SOL</button>
-          <button type="button" class="chip" data-sym="XRP_USDT">XRP</button>
-          <button type="button" class="chip" data-sym="DOGE_USDT">DOGE</button>
+          <button type="button" class="chip" data-sym="BTC/USDT">BTC</button>
+          <button type="button" class="chip" data-sym="ETH/USDT">ETH</button>
+          <button type="button" class="chip" data-sym="SOL/USDT">SOL</button>
+          <button type="button" class="chip" data-sym="XRP/USDT">XRP</button>
+          <button type="button" class="chip" data-sym="DOGE/USDT">DOGE</button>
         </div>
         <div class="livewrap" id="liveWrap">
           <span id="livePrice" class="live-muted">Fetching live price…</span>

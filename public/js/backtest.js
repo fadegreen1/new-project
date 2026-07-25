@@ -13,7 +13,7 @@
 
   function run() {
     var q = new URLSearchParams({
-      symbol: document.getElementById('symbol').value || 'BTC_USDT',
+      symbol: document.getElementById('symbol').value || 'BTC/USDT',
       interval: document.getElementById('interval').value,
       rr: document.getElementById('rr').value || '1.5',
       minScore: document.getElementById('minScore').value || '0',
@@ -32,7 +32,7 @@
   }
 
   function render(j) {
-    meta.textContent = j.symbol + ' · ' + j.interval + ' · ' + j.bars + ' candles' +
+    meta.textContent = String(j.symbol).replace(/_/g, '/') + ' · ' + j.interval + ' · ' + j.bars + ' candles' +
       (j.note ? ' · ' + j.note : '');
     var s = j.summary;
     var html = '';

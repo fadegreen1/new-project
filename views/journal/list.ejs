@@ -23,7 +23,7 @@
             <% entries.forEach(function (e) { %>
               <tr>
                 <td data-label="Date"><%= new Date(e.date).toISOString().slice(0,10) %></td>
-                <td data-label="Symbol"><%= e.symbol %></td>
+                <td data-label="Symbol"><%= disp(e.symbol) %></td>
                 <td data-label="Side"><%= e.side %></td>
                 <td data-label="Entry"><%= e.entry %></td>
                 <td data-label="Exit"><%= e.exit == null ? '—' : e.exit %></td>

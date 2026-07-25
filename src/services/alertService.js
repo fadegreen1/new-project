@@ -3,6 +3,7 @@
 const { scanWatchlist } = require('./scanService');
 const telegram = require('../lib/telegram');
 const { escapeHtml } = require('../lib/telegram');
+const { toDisplaySymbol } = require('../lib/symbol');
 const { isDbReady } = require('../config/db');
 const AlertState = require('../models/AlertState');
 
@@ -103,7 +104,7 @@ function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
       const icon = r.direction === 'bullish' ? '🟢' : r.direction === 'bearish' ? '🔴' : '⚪️';
       const ctx = r.counterTrend ? ' ⚠️ counter-trend' : r.withTrend ? ' · with-trend' : '';
       lines.push('');
-      lines.push(`${icon} <b>${escapeHtml(r.symbol)}</b>  <code>${fmtPrice(r.lastPrice)}</code>  —  <b>${r.score}</b>/100 ${escapeHtml(r.direction)}${ctx}`);
+      lines.push(`${icon} <b>${escapeHtml(toDisplaySymbol(r.symbol))}</b>  <code>${fmtPrice(r.lastPrice)}</code>  —  <b>${r.score}</b>/100 ${escapeHtml(r.direction)}${ctx}`);
 
       const meta = [`regime ${escapeHtml(r.regime)}`];
       if (r.volumeConfirmed) meta.push('vol✔');
@@ -139,7 +140,7 @@ function scanKeyboard(out, { minScore = 0, limit = 6 } = {}) {
     const side = r.direction === 'bearish' ? 'short' : 'long';
     let url = `${base}/?symbol=${encodeURIComponent(r.symbol)}&side=${side}&entry=${r.lastPrice}`;
     if (r.suggestedStop != null) url += `&stop=${r.suggestedStop}`;
-    return [{ text: `📐 Size ${r.symbol}`, url }];
+    return [{ text: `📐 Size ${toDisplaySymbol(r.symbol)}`, url }];
   });
   return { inline_keyboard: rows };
 }
