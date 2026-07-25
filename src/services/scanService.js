@@ -41,7 +41,8 @@ async function getMarketContext(interval) {
  * positioning (funding + OI), the BTC market filter, and higher-timeframe
  * confirmation. Read-only; every context fetch is best-effort.
  */
-async function scanSymbol(symbol, { interval = 'Min15', enabled, market } = {}) {
+async function scanSymbol(symbol, opts = {}) {
+  const { interval = 'Min15', enabled, market } = opts;
   const candles = await fetchKlines(symbol, { interval, limit: 200 });
   const analysis = analyzeSetup(candles, enabled ? { enabled } : undefined);
   const sym = candles.symbol;

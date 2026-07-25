@@ -10,10 +10,26 @@
   var results = document.getElementById('scanResults');
   var meta = document.getElementById('scanMeta');
 
+  var watchlistEl = document.getElementById('watchlist');
+  var targetEl = document.getElementById('scanTarget');
+
+  // Keep the "Scan" dropdown in sync with the watchlist box.
+  function refreshTargets() {
+    if (!targetEl || !watchlistEl) return;
+    var prev = targetEl.value;
+    var coins = (watchlistEl.value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    var opts = '<option value="all">All coins in watchlist</option>';
+    coins.forEach(function (c) { opts += '<option value="' + esc(c) + '">' + esc(c) + '</option>'; });
+    targetEl.innerHTML = opts;
+    if (prev && (prev === 'all' || coins.indexOf(prev) !== -1)) targetEl.value = prev;
+  }
+  if (watchlistEl) watchlistEl.addEventListener('input', refreshTargets);
+
   btn.addEventListener('click', scan);
 
   function scan() {
-    var symbols = document.getElementById('watchlist').value || '';
+    var target = targetEl ? targetEl.value : 'all';
+    var symbols = (target && target !== 'all') ? target : (watchlistEl ? watchlistEl.value : '') || '';
     var interval = document.getElementById('interval').value;
     btn.disabled = true;
     meta.textContent = 'Scanning…';
@@ -144,5 +160,6 @@
   }
 
   // Auto-run one scan on page load.
+  refreshTargets();
   scan();
 })();
