@@ -51,6 +51,16 @@
 
     html += '<div class="card"><h2>By signal</h2>' + signalTable(j.bySignal) + '</div>';
 
+    if (j.monteCarlo) {
+      var m = j.monteCarlo;
+      html += '<div class="card"><h2>Monte Carlo <span class="opt">(' + m.sims + ' resamples)</span></h2>' + statGrid([
+        ['Robustness', m.robustnessPct + '%', m.robustnessPct >= 60 ? 'pnl-pos' : 'pnl-neg'],
+        ['Expectancy (mean)', rfmt(m.expectancyMean) + ' <small>R</small>', cls(m.expectancyMean)],
+        ['90% band', rfmt(m.expectancyP5) + ' to ' + rfmt(m.expectancyP95) + ' <small>R</small>'],
+        ['Worst drawdown', '-' + m.worstDrawdownR + ' <small>R</small>', 'pnl-neg']
+      ]) + '<p class="hint" style="margin-top:8px;">Robustness = share of resampled runs that ended positive. A wide or below-zero band means the edge is fragile.</p></div>';
+    }
+
     results.innerHTML = html;
   }
 

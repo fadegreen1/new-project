@@ -16,6 +16,8 @@ const { riskOfRuin, suggestRisk } = require('../lib/riskOfRuin');
 const { getFearGreed } = require('../services/marketDataService');
 const { fetchKlines } = require('../lib/mexcClient');
 const { computeRegime } = require('../lib/setup');
+const { getMatrix } = require('../services/mtfService');
+const { getCorrelations } = require('../services/correlationService');
 
 const BT_INTERVALS = ['Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
 
@@ -47,6 +49,8 @@ const HELP = [
   '/backtest SYMBOL <i>[tf]</i> — full historical stats',
   '/edge SYMBOL <i>[tf]</i> — does it have an edge? (gates alerts)',
   '/risk SYMBOL <i>[tf]</i> — risk of ruin &amp; safer risk %',
+  '/mtf SYMBOL — multi-timeframe alignment',
+  '/corr SYMBOL — correlation to BTC/ETH/SOL',
   '/market — Fear &amp; Greed + BTC trend',
   '',
   '<i>Timeframes: 5m 15m 30m 1h 4h 1d — add one to /scan or /top, e.g. <code>/scan SOL/USDT 1h</code></i>',
@@ -147,7 +151,10 @@ async function handleCommand(text, chatId) {
     if (!s.count) return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> backtest (${tf}): not enough data or no trades.`);
     const band = (k) => { const a = r.byScoreBand[k]; return a && a.count ? `${k.split(' ')[0]}: ${a.count} trades · ${Math.round((a.winRate || 0) * 100)}% win · ${a.avgR >= 0 ? '+' : ''}${a.avgR}R` : null; };
     const bands = [band('high (70-100)'), band('mid (45-69)'), band('low (0-44)')].filter(Boolean).join('\n');
-    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> backtest · ${tf} · ${r.bars} candles\nTrades <b>${s.count}</b> · win <b>${Math.round((s.winRate || 0) * 100)}%</b> · expectancy <b>${s.avgR >= 0 ? '+' : ''}${s.avgR}R</b>\n\n<i>By score band:</i>\n${escapeHtml(bands) || '—'}\n\n<i>Past data only — not a prediction.</i>`);
+    const mc = r.monteCarlo
+      ? `\n\n<i>Monte Carlo (${r.monteCarlo.sims} sims):</i>\nRobustness <b>${r.monteCarlo.robustnessPct}%</b> positive · expectancy ${r.monteCarlo.expectancyP5} to ${r.monteCarlo.expectancyP95}R (90% band) · worst drawdown ${r.monteCarlo.worstDrawdownR}R`
+      : '';
+    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> backtest · ${tf} · ${r.bars} candles\nTrades <b>${s.count}</b> · win <b>${Math.round((s.winRate || 0) * 100)}%</b> · expectancy <b>${s.avgR >= 0 ? '+' : ''}${s.avgR}R</b>\n\n<i>By score band:</i>\n${escapeHtml(bands) || '—'}${mc}\n\n<i>Past data only — not a prediction.</i>`);
   }
 
   if (cmd === '/edge') {
@@ -182,6 +189,30 @@ async function handleCommand(text, chatId) {
     const ror = riskOfRuin({ winRate: wr, payoffRatio: payoff, riskFraction: risk });
     const sug = suggestRisk({ winRate: wr, payoffRatio: payoff });
     return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> · ${tf} · ${s.count} backtested trades\n` + riskMsg(null, wr, payoff, 1, ror, sug));
+  }
+
+  if (cmd === '/mtf') {
+    const sym = toApiSymbol(args[0] || 'BTC_USDT');
+    // Direction: explicit arg, else infer from the 1h trend.
+    let direction = args[1] === 'short' ? 'bearish' : args[1] === 'long' ? 'bullish' : null;
+    if (!direction) {
+      const r = await fetchKlines(sym, { interval: 'Min60' }).then((c) => computeRegime(c)).catch(() => 'range');
+      direction = r === 'downtrend' ? 'bearish' : 'bullish';
+    }
+    const m = await getMatrix(sym, direction);
+    const tfLabel = { Min5: '5m', Min15: '15m', Min30: '30m', Min60: '1h', Hour4: '4h', Day1: '1D' };
+    const icon = (t) => (t === 'up' ? '🟢 up' : t === 'down' ? '🔴 down' : t === 'range' ? '⚪️ range' : '– n/a');
+    const grid = m.rows.map((r) => `${tfLabel[r.tf] || r.tf}: ${icon(r.trend)}`).join('\n');
+    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> · multi-timeframe (${direction})\nAlignment: <b>${m.alignmentPct}%</b> (${m.agree}/${m.total})\n${grid}\n` +
+      (m.strongest ? `Strongest: ${tfLabel[m.strongest]} · ` : '') + (m.weakest ? `Weakest: ${tfLabel[m.weakest]}` : ''));
+  }
+
+  if (cmd === '/corr') {
+    const sym = toApiSymbol(args[0] || 'ETH_USDT');
+    const tf = (args[1] ? parseInterval(args[1]) : null) || 'Min60';
+    const c = await getCorrelations(sym, tf);
+    const rows = c.correlations.map((x) => `${x.asset}: <b>${x.corr == null ? '—' : x.corr}</b>${x.corr != null && Math.abs(x.corr) >= 0.8 ? ' ⚠️' : ''}`).join('\n');
+    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> correlation · ${tf}\n${rows}\n\n<i>High correlation means the trade really depends on that asset.</i>`);
   }
 
   if (cmd === '/market') {

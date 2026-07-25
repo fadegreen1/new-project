@@ -177,6 +177,7 @@ function structureBits(structure) {
   if (structure.fvg && structure.fvg.unfilled) bits.push(`${structure.fvg.unfilled} unfilled FVG`);
   if (structure.session) bits.push(structure.session.name);
   if (structure.volForecast) bits.push(`exp 24h ±${structure.volForecast.m24h}%`);
+  if (structure.correlationBtc != null && Math.abs(structure.correlationBtc) >= 0.8) bits.push(`⚠️ ${structure.correlationBtc} corr BTC`);
   return bits.join(' · ');
 }
 

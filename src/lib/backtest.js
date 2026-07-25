@@ -1,6 +1,7 @@
 'use strict';
 
 const { analyzeSetup } = require('./setup');
+const { monteCarloFromTrades } = require('./monteCarlo');
 
 /**
  * Walk-forward backtest of the technical setup score.
@@ -78,7 +79,11 @@ function backtest(candles, opts = {}) {
     i = exitIdx + 1; // one position at a time — no overlapping trades
   }
 
-  return { ...summarize(trades), params: { windowSize, maxHold, rr, minScore, feeR } };
+  return {
+    ...summarize(trades),
+    monteCarlo: monteCarloFromTrades(trades.map((t) => t.R)),
+    params: { windowSize, maxHold, rr, minScore, feeR },
+  };
 }
 
 function summarize(trades) {

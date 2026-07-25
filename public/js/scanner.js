@@ -101,6 +101,7 @@
     if (st.fvg && st.fvg.unfilled) stBits.push(st.fvg.unfilled + ' unfilled FVG');
     if (st.session) stBits.push(esc(st.session.name) + ' session');
     if (st.volForecast) stBits.push('exp. move 24h ±' + st.volForecast.m24h + '%');
+    if (st.correlationBtc != null && Math.abs(st.correlationBtc) >= 0.8) stBits.push('⚠ ' + st.correlationBtc + ' corr to BTC');
     if (stBits.length) planBlock += '<div class="hint">' + stBits.join(' · ') + '</div>';
     var explainBlock = r.explanation ? '<p class="explain-text">' + esc(r.explanation) + '</p>' : '';
 

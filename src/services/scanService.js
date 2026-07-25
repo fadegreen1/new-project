@@ -10,6 +10,7 @@ const { computeVolumeProfile } = require('../lib/volumeProfile');
 const { detectFVGs } = require('../lib/fvg');
 const { currentSession } = require('../lib/session');
 const { forecastVolatility } = require('../lib/volatilityForecast');
+const { returnsCorrelation } = require('../lib/correlation');
 const { blendConfidence, gradeFor, deriveFactors } = require('../lib/confidence');
 const { entryZone, takeProfits, expiresInMin } = require('../lib/tradePlan');
 const { explainSetup } = require('../lib/explain');
@@ -29,9 +30,9 @@ const DEFAULT_WATCHLIST = ['BTC_USDT', 'ETH_USDT', 'SOL_USDT', 'XRP_USDT', 'DOGE
 async function getMarketContext(interval) {
   try {
     const btc = await fetchKlines('BTC_USDT', { interval, limit: 200 });
-    return { btcRegime: computeRegime(btc) };
+    return { btcRegime: computeRegime(btc), btcCloses: btc.close };
   } catch {
-    return { btcRegime: null };
+    return { btcRegime: null, btcCloses: null };
   }
 }
 
@@ -102,7 +103,10 @@ async function scanSymbol(symbol, { interval = 'Min15', enabled, market } = {}) 
   const fvg = detectFVGs(candles);
   const session = currentSession();
   const volForecast = forecastVolatility(candles, interval);
-  const structure = { volumeProfile, fvg, session, volForecast };
+  // BTC correlation — free (reuses the BTC candles the scan already fetched).
+  const isBtc = /^(1000)?BTC_/.test(sym);
+  const correlationBtc = !isBtc && market && market.btcCloses ? returnsCorrelation(candles.close, market.btcCloses) : null;
+  const structure = { volumeProfile, fvg, session, volForecast, correlationBtc };
 
   const factors = deriveFactors({
     direction: analysis.direction,
