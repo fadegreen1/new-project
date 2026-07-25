@@ -88,6 +88,30 @@ const HELP = [
   '<i>Setups, not predictions.</i>',
 ].join('\n');
 
+const CONNECT_GUIDE = [
+  '🔐 <b>Connect your MEXC account — read-only</b>',
+  '',
+  "I'll show <b>your</b> balance in the bot. It's encrypted, and only you ever see it. First make a <b>view-only</b> key — about 2 minutes:",
+  '',
+  '<b>1.</b> On MEXC, open <b>Account → API Management</b> (button below).',
+  '<b>2.</b> Tap <b>Create API Key</b>.',
+  '<b>3.</b> Permissions: tick <b>only</b> read / view. Leave <b>Trade</b> and <b>Withdraw</b> OFF. ⚠️ This is the important part.',
+  '<b>4.</b> If it asks to bind an IP, you can leave it unrestricted for now.',
+  '<b>5.</b> Copy your <b>Access Key</b> and <b>Secret Key</b>.',
+  '',
+  'Then send me:',
+  '<code>/connect YOUR_KEY YOUR_SECRET</code>',
+  '',
+  "🛡️ I delete your message the instant I read it and store the key encrypted. Remove it anytime with /disconnect.",
+].join('\n');
+
+const CONNECT_GUIDE_KB = {
+  inline_keyboard: [
+    [{ text: '🔗 Open MEXC API Management', url: 'https://www.mexc.com/user/openapi' }],
+    [{ text: '❓ Why view-only?', callback_data: '/whyviewonly' }],
+  ],
+};
+
 function getHelp() {
   return HELP + (userKeys.isEnabled()
     ? '\n\n<b>💰 Account</b> (read-only, encrypted)\n/connect KEY SECRET · /balance · /disconnect'
@@ -306,7 +330,7 @@ async function handleCommand(text, chatId, meta = {}) {
     const reason = userKeys.unavailableReason();
     if (reason) return send('⚠️ ' + escapeHtml(reason));
     if (args.length < 2) {
-      return send('🔐 <b>Connect your MEXC account (read-only)</b>\n\nSend:\n<code>/connect APIKEY APISECRET</code>\n\n⚠️ Use a <b>VIEW-ONLY</b> key — no trade, no withdraw. Your message is deleted automatically so the secret doesn\'t linger in the chat.');
+      return send(CONNECT_GUIDE, { replyMarkup: CONNECT_GUIDE_KB });
     }
     const [apiKey, apiSecret] = args;
     try {
@@ -333,6 +357,10 @@ async function handleCommand(text, chatId, meta = {}) {
   if (cmd === '/disconnect') {
     const removed = await userKeys.disconnect(chatId).catch(() => false);
     return send(removed ? '✅ Your stored key has been deleted.' : 'No key was connected.');
+  }
+
+  if (cmd === '/whyviewonly') {
+    return send('❓ <b>Why view-only?</b>\n\nA view-only key can <b>read</b> your balance and positions but <b>cannot trade or withdraw</b>. So even in the worst case, nobody could move your funds — the only thing at stake is a balance being read.\n\nThis bot is read-only by design and never needs more than that. When you create the key on MEXC, just leave <b>Trade</b> and <b>Withdraw</b> unticked.', { replyMarkup: CONNECT_GUIDE_KB });
   }
 
   return send('Unknown command.\n\n' + getHelp());
