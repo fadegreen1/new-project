@@ -104,13 +104,23 @@ const memKey = (a, b, c) => `${a}|${b}|${c}`;
 // Clean HTML formatting for Telegram (parse_mode: HTML). Numbers are wrapped in
 // <code> for a tidy monospaced look; dynamic text is escaped.
 function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
-  const lines = [`<b>${escapeHtml(title)}</b> · ${escapeHtml(out.interval)}`];
+  const shownCount = out.results.filter((r) => r.score >= minScore && r.count > 0).length;
+  const lines = [
+    `<b>${escapeHtml(title)}</b>`,
+    `<i>${shownCount} setup${shownCount === 1 ? '' : 's'} · ${escapeHtml(out.interval)}</i>`,
+  ];
 
   const shown = out.results.filter((r) => r.score >= minScore && r.count > 0);
   if (!shown.length) {
-    lines.push(minScore > 0 ? `No setups scoring ≥ ${minScore} right now.` : 'No setups on the watchlist right now.');
+    lines.push('');
+    lines.push(minScore > 0 ? `😴 No setups scoring ≥ ${minScore} right now.` : '😴 No setups on the watchlist right now.');
+    lines.push('<i>Fewer, higher-quality alerts by design.</i>');
   } else {
-    for (const r of shown) { lines.push(''); lines.push(...formatSetupCard(r)); }
+    shown.forEach((r, idx) => {
+      lines.push('');
+      if (idx > 0) { lines.push('━━━━━━━━━━━━'); lines.push(''); }
+      lines.push(...formatSetupCard(r));
+    });
   }
   if (out.errors && out.errors.length) lines.push(`\n<i>(${out.errors.length} symbol(s) unavailable)</i>`);
   lines.push('');
@@ -126,23 +136,35 @@ function formatSetupCard(r) {
   const out = [];
 
   if (r.confidence != null) {
-    out.push(`${icon} <b>${sym}</b>  <code>${fmtPrice(r.lastPrice)}</code>`);
-    out.push(`Score <b>${r.score}</b> · Conf <b>${r.confidence}%</b> · Grade <b>${escapeHtml(r.grade || '—')}</b>`);
-    if (r.regimeDetail) out.push(`Regime: ${escapeHtml(r.regimeDetail.label)}`);
-    const line3 = [];
-    if (r.context && r.context.htfRegime) line3.push(`HTF ${escapeHtml(r.context.htfInterval)} ${escapeHtml(r.context.htfRegime)}${r.context.htfAligned ? '✔' : '✗'}`);
-    if (r.fakeout) line3.push(`Fakeout ${Math.round(r.fakeout.probability * 100)}%`);
-    if (r.context && r.context.fightingMarket) line3.push('⚠️ vs BTC');
-    if (line3.length) out.push(line3.join(' · '));
-    if (r.plan && r.plan.entry) out.push(`Entry <code>${fmtPrice(r.plan.entry.acceptableLow)}–${fmtPrice(r.plan.entry.acceptableHigh)}</code> · Stop <code>${fmtPrice(r.suggestedStop)}</code>`);
-    if (r.plan && r.plan.takeProfits) out.push('TP ' + r.plan.takeProfits.map((t) => `<code>${fmtPrice(t.level)}</code>`).join(' / '));
-    const tail = [];
-    if (r.edge && r.edge.verdict) tail.push(edgeLabel(r.edge).replace(/^📈 /, ''));
-    if (r.expiresInMin) tail.push(`expires ~${r.expiresInMin}m`);
-    if (tail.length) out.push(tail.join(' · '));
+    // Header: symbol · grade · confidence, then price
+    out.push(`${icon} <b>${sym}</b>   ${escapeHtml(r.grade || '—')} · ${r.confidence}% conf`);
+    out.push(`💵 <code>${fmtPrice(r.lastPrice)}</code>  ·  score ${r.score}/100 · ${escapeHtml(r.direction)}`);
+
+    // Context group
+    const ctxBits = [];
+    if (r.regimeDetail) ctxBits.push(`🧭 ${escapeHtml(r.regimeDetail.label)}`);
+    if (r.context && r.context.htfRegime) ctxBits.push(`🔭 HTF ${escapeHtml(r.context.htfInterval)} ${r.context.htfAligned ? '✔' : '✗'}`);
+    if (r.fakeout) ctxBits.push(`🎭 fakeout ${Math.round(r.fakeout.probability * 100)}%`);
+    if (r.context && r.context.fightingMarket) ctxBits.push('⚠️ vs BTC');
+    if (ctxBits.length) { out.push(''); out.push(ctxBits.join('  ·  ')); }
+
+    // Plan group
+    if (r.plan && r.plan.entry) {
+      out.push('');
+      out.push(`🎯 Entry  <code>${fmtPrice(r.plan.entry.acceptableLow)} – ${fmtPrice(r.plan.entry.acceptableHigh)}</code>`);
+      out.push(`🛑 Stop   <code>${fmtPrice(r.suggestedStop)}</code>`);
+      if (r.plan.takeProfits) out.push(`✅ Targets <code>${r.plan.takeProfits.map((t) => fmtPrice(t.level)).join('  ')}</code>`);
+    }
+
+    // Evidence group
+    const ev = [];
+    if (r.edge && r.edge.verdict) ev.push(edgeLabel(r.edge).replace(/^📈 /, '📈 '));
+    if (r.expiresInMin) ev.push(`⏳ ~${r.expiresInMin}m`);
+    if (ev.length) { out.push(''); out.push(ev.join('  ·  ')); }
     const st = structureBits(r.structure);
-    if (st) out.push(`<i>${escapeHtml(st)}</i>`);
-    if (r.explanation) out.push(`<i>${escapeHtml(r.explanation)}</i>`);
+    if (st) out.push(`🧱 <i>${escapeHtml(st)}</i>`);
+
+    if (r.explanation) { out.push(''); out.push(`💬 <i>${escapeHtml(r.explanation)}</i>`); }
     return out;
   }
 
@@ -150,23 +172,48 @@ function formatSetupCard(r) {
   const ctx = r.counterTrend ? ' ⚠️ counter-trend' : r.withTrend ? ' · with-trend' : '';
   out.push(`${icon} <b>${sym}</b>  <code>${fmtPrice(r.lastPrice)}</code>  —  <b>${r.score}</b>/100 ${escapeHtml(r.direction)}${ctx}`);
   for (const s of r.signals || []) out.push(`   ${s.direction === 'bullish' ? '↑' : s.direction === 'bearish' ? '↓' : '•'} ${escapeHtml(s.label)}`);
-  if (r.suggestedStop != null) out.push(`   🎯 stop ~<code>${fmtPrice(r.suggestedStop)}</code>`);
+  if (r.suggestedStop != null) out.push(`   🛑 stop ~<code>${fmtPrice(r.suggestedStop)}</code>`);
   return out;
 }
 
-/** Inline keyboard: one "Size {SYMBOL}" button per setup, linking to the calculator. */
-function scanKeyboard(out, { minScore = 0, limit = 6 } = {}) {
+/**
+ * Inline keyboard: per-setup action row (Size link + Backtest/Edge buttons) and
+ * a footer (Rescan / Market). Callback buttons carry a command string the
+ * webhook re-runs. Telegram caps callback_data at 64 bytes — the strings fit.
+ */
+function scanKeyboard(out, { minScore = 0, limit = 4 } = {}) {
   const base = process.env.APP_BASE_URL ? process.env.APP_BASE_URL.replace(/\/$/, '') : null;
-  if (!base) return undefined;
   const shown = out.results.filter((r) => r.score >= minScore && r.count > 0 && r.direction !== 'neutral').slice(0, limit);
-  if (!shown.length) return undefined;
-  const rows = shown.map((r) => {
-    const side = r.direction === 'bearish' ? 'short' : 'long';
-    let url = `${base}/?symbol=${encodeURIComponent(r.symbol)}&side=${side}&entry=${r.lastPrice}`;
-    if (r.suggestedStop != null) url += `&stop=${r.suggestedStop}`;
-    return [{ text: `📐 Size ${toDisplaySymbol(r.symbol)}`, url }];
-  });
+  const rows = [];
+  for (const r of shown) {
+    const disp = toDisplaySymbol(r.symbol);
+    const row = [];
+    if (base) {
+      const side = r.direction === 'bearish' ? 'short' : 'long';
+      let url = `${base}/?symbol=${encodeURIComponent(r.symbol)}&side=${side}&entry=${r.lastPrice}`;
+      if (r.suggestedStop != null) url += `&stop=${r.suggestedStop}`;
+      row.push({ text: `📐 ${disp}`, url });
+    }
+    row.push({ text: '📊 Backtest', callback_data: `/backtest ${r.symbol} ${out.interval}` });
+    row.push({ text: '🎯 Edge', callback_data: `/edge ${r.symbol} ${out.interval}` });
+    rows.push(row);
+  }
+  rows.push([
+    { text: '🔄 Rescan', callback_data: `/scan ${out.interval}`.trim() },
+    { text: '🌍 Market', callback_data: '/market' },
+  ]);
   return { inline_keyboard: rows };
+}
+
+/** Quick-action menu shown on /start and /help. */
+function mainMenuKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: '📡 Scan', callback_data: '/scan' }, { text: '🏆 Top setups', callback_data: '/top' }],
+      [{ text: '🌍 Market', callback_data: '/market' }, { text: '⭐ Watchlist', callback_data: '/watchlist' }],
+      [{ text: '❓ Help', callback_data: '/help' }],
+    ],
+  };
 }
 
 /** One compact line summarising market structure (value area / FVG / session / vol). */
@@ -197,4 +244,4 @@ function fmtPrice(n) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 
-module.exports = { runAlerts, formatScanMessage, scanKeyboard };
+module.exports = { runAlerts, formatScanMessage, scanKeyboard, mainMenuKeyboard };

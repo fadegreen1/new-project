@@ -8,7 +8,7 @@ const { fetchTicker, fetchFundingRate } = require('../lib/mexcClient');
 const { classifyFunding } = require('../lib/positioning');
 const { toApiSymbol, toDisplaySymbol } = require('../lib/symbol');
 const { scanWatchlist } = require('../services/scanService');
-const { runAlerts, formatScanMessage, scanKeyboard } = require('../services/alertService');
+const { runAlerts, formatScanMessage, scanKeyboard, mainMenuKeyboard } = require('../services/alertService');
 const watchlist = require('../services/watchlistService');
 const { runBacktest } = require('../services/backtestService');
 const { getEdge } = require('../services/edgeService');
@@ -30,6 +30,32 @@ function parseInterval(tok) {
   if (TF_ALIASES[t]) return TF_ALIASES[t];
   return RAW_TF.find((r) => r.toLowerCase() === t) || null;
 }
+
+const WELCOME = [
+  '👋 <b>Welcome to your MEXC Risk Scanner</b>',
+  '',
+  'I hunt for high-quality <b>setups</b> — each one scored, graded A+–D, and explained in plain English. I read the market only; I never place trades. You decide, size it, and log it.',
+  '',
+  'Tap a button below to start, or type /help for the full menu.',
+].join('\n');
+
+// The "/" command menu Telegram shows (registered on startup via setMyCommands).
+const BOT_COMMANDS = [
+  { command: 'scan', description: 'Scan your watchlist for setups' },
+  { command: 'top', description: 'Best-scoring setups only' },
+  { command: 'watch', description: 'Add a coin to your watchlist' },
+  { command: 'unwatch', description: 'Remove a coin' },
+  { command: 'watchlist', description: 'Show your watchlist' },
+  { command: 'price', description: 'Live price' },
+  { command: 'funding', description: 'Funding & positioning' },
+  { command: 'backtest', description: 'Historical stats + Monte Carlo' },
+  { command: 'edge', description: 'Does it have a real edge?' },
+  { command: 'risk', description: 'Risk of ruin & safer risk %' },
+  { command: 'mtf', description: 'Multi-timeframe alignment' },
+  { command: 'corr', description: 'Correlation to BTC/ETH/SOL' },
+  { command: 'market', description: 'Fear & Greed + BTC trend' },
+  { command: 'help', description: 'Show all commands' },
+];
 
 const HELP = [
   '<b>MEXC Risk Scanner</b> — read-only. It never trades.',
@@ -61,17 +87,30 @@ const HELP = [
 ].join('\n');
 
 /**
- * POST /api/telegram/webhook — receives Telegram updates. The incoming webhook
- * also wakes a sleeping free-tier app, so commands work on demand.
+ * POST /api/telegram/webhook — receives Telegram updates (messages and inline
+ * button taps). The incoming webhook also wakes a sleeping free-tier app.
  */
 router.post('/webhook', async (req, res) => {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (secret && req.get('X-Telegram-Bot-Api-Secret-Token') !== secret) return res.sendStatus(401);
+  if (!telegram.isConfigured()) return res.sendStatus(200);
+
+  // Inline button taps: the callback_data is a command string we re-run.
+  const cq = req.body && req.body.callback_query;
+  if (cq) {
+    telegram.answerCallback(cq.id);
+    const cChat = cq.message && cq.message.chat && cq.message.chat.id;
+    if (cChat && cq.data) {
+      try { await handleCommand(String(cq.data), cChat); }
+      catch (err) { try { await telegram.sendMessage(cChat, '⚠️ ' + escapeHtml(err.message), { parseMode: 'HTML' }); } catch { /* ignore */ } }
+    }
+    return res.sendStatus(200);
+  }
 
   const msg = req.body && req.body.message;
   const chatId = msg && msg.chat && msg.chat.id;
   const text = (msg && msg.text ? String(msg.text) : '').trim();
-  if (!chatId || !text || !telegram.isConfigured()) return res.sendStatus(200);
+  if (!chatId || !text) return res.sendStatus(200);
 
   try {
     await handleCommand(text, chatId);
@@ -81,14 +120,28 @@ router.post('/webhook', async (req, res) => {
   res.sendStatus(200);
 });
 
+/** Action buttons for a single symbol (Scan / Backtest / Edge / MTF / Size). */
+function symbolKeyboard(sym) {
+  const base = process.env.APP_BASE_URL ? process.env.APP_BASE_URL.replace(/\/$/, '') : null;
+  const rows = [
+    [{ text: '📡 Scan', callback_data: `/scan ${sym}` }, { text: '📊 Backtest', callback_data: `/backtest ${sym}` }],
+    [{ text: '🎯 Edge', callback_data: `/edge ${sym}` }, { text: '📈 MTF', callback_data: `/mtf ${sym}` }],
+  ];
+  if (base) rows.push([{ text: '📐 Size on calculator', url: `${base}/?symbol=${encodeURIComponent(sym)}` }]);
+  return { inline_keyboard: rows };
+}
+
 async function handleCommand(text, chatId) {
   const parts = text.split(/\s+/);
   const cmd = parts[0].toLowerCase().replace(/@.*$/, '');
   const args = parts.slice(1);
   const send = (t, extra) => telegram.sendMessage(chatId, t, { parseMode: 'HTML', ...(extra || {}) });
 
-  if (cmd === '/start' || cmd === '/help') {
-    return send(`${HELP}\n\n<i>Your chat id:</i> <code>${chatId}</code>`);
+  if (cmd === '/start') {
+    return send(`${WELCOME}\n\n<i>Your chat id:</i> <code>${chatId}</code>`, { replyMarkup: mainMenuKeyboard() });
+  }
+  if (cmd === '/help') {
+    return send(HELP, { replyMarkup: mainMenuKeyboard() });
   }
   if (cmd === '/id') {
     return send(`Your chat id: <code>${chatId}</code>\n<i>(Set TELEGRAM_CHAT_ID to this for scheduled alerts.)</i>`);
@@ -97,7 +150,7 @@ async function handleCommand(text, chatId) {
   if (cmd === '/price') {
     const sym = toApiSymbol(args[0] || 'BTC_USDT');
     const t = await fetchTicker(sym);
-    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b>\nLast <code>${t.lastPrice}</code>` + (t.markPrice != null ? `\nMark <code>${t.markPrice}</code>` : ''));
+    return send(`💵 <b>${escapeHtml(toDisplaySymbol(sym))}</b>\n\nLast  <code>${t.lastPrice}</code>` + (t.markPrice != null ? `\nMark  <code>${t.markPrice}</code>` : ''), { replyMarkup: symbolKeyboard(sym) });
   }
 
   if (cmd === '/funding') {
@@ -105,8 +158,8 @@ async function handleCommand(text, chatId) {
     const [f, tk] = await Promise.all([fetchFundingRate(sym).catch(() => null), fetchTicker(sym).catch(() => null)]);
     if (!f || f.fundingRate == null) return send(`No funding data for <b>${escapeHtml(toDisplaySymbol(sym))}</b>.`);
     const c = classifyFunding(f.fundingRate);
-    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> — funding\n<code>${(f.fundingRate * 100).toFixed(4)}%</code> · ${escapeHtml(c.state)} crowded (${escapeHtml(c.level)})`
-      + (tk && tk.openInterest != null ? `\nOpen interest: <code>${tk.openInterest}</code>` : ''));
+    return send(`💸 <b>${escapeHtml(toDisplaySymbol(sym))}</b> — funding\n\n<code>${(f.fundingRate * 100).toFixed(4)}%</code>  ·  ${escapeHtml(c.state)} crowded (${escapeHtml(c.level)})`
+      + (tk && tk.openInterest != null ? `\nOpen interest: <code>${tk.openInterest}</code>` : ''), { replyMarkup: symbolKeyboard(sym) });
   }
 
   if (cmd === '/watch') {
@@ -260,5 +313,12 @@ async function runHandler(req, res) {
 }
 router.get('/run', runHandler);
 router.post('/run', runHandler);
+
+// Register the "/" command menu with Telegram (called once on startup).
+async function registerCommands() {
+  if (!telegram.isConfigured()) return false;
+  return telegram.setMyCommands(BOT_COMMANDS);
+}
+router.registerCommands = registerCommands;
 
 module.exports = router;

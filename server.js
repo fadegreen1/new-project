@@ -87,6 +87,8 @@ async function start() {
     console.log(`MEXC Perps Risk Toolkit (READ-ONLY) listening on http://localhost:${PORT}`);
     console.log('This tool never places, modifies, or cancels orders.');
     startScheduler();
+    // Register the bot's "/" command menu (best-effort).
+    try { require('./src/routes/telegram').registerCommands(); } catch { /* ignore */ }
   });
 }
 

@@ -56,10 +56,35 @@ function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 }
 
+/** Acknowledge a tapped inline button (stops the little spinner). Best-effort. */
+async function answerCallback(callbackQueryId, text) {
+  if (!isConfigured() || !callbackQueryId) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${token()}/answerCallbackQuery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callback_query_id: callbackQueryId, text: text || undefined }),
+    });
+  } catch { /* ignore */ }
+}
+
+/** Register the bot's slash-command menu (the "/" list users see). Best-effort. */
+async function setMyCommands(commands) {
+  if (!isConfigured()) return;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token()}/setMyCommands`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commands }),
+    });
+    return (await res.json().catch(() => ({}))).ok;
+  } catch { return false; }
+}
+
 function notConfigured() {
   const e = new Error('Telegram is not configured (set TELEGRAM_BOT_TOKEN).');
   e.code = 'NOT_CONFIGURED';
   return e;
 }
 
-module.exports = { isConfigured, defaultChatId, sendMessage, escapeHtml };
+module.exports = { isConfigured, defaultChatId, sendMessage, escapeHtml, answerCallback, setMyCommands };
