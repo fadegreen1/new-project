@@ -95,6 +95,13 @@
       if (r.plan.takeProfits) planBlock += '<div class="hint">TP ' + r.plan.takeProfits.map(function (t) { return fmtPrice(t.level) + ' (' + t.probability + '%)'; }).join(' / ') + '</div>';
     }
     if (r.expiresInMin) planBlock += '<div class="hint">Signal expires ~' + r.expiresInMin + ' min</div>';
+    var st = r.structure || {};
+    var stBits = [];
+    if (st.volumeProfile) stBits.push('price ' + esc(st.volumeProfile.location) + ' (POC ' + fmtPrice(st.volumeProfile.poc) + ')');
+    if (st.fvg && st.fvg.unfilled) stBits.push(st.fvg.unfilled + ' unfilled FVG');
+    if (st.session) stBits.push(esc(st.session.name) + ' session');
+    if (st.volForecast) stBits.push('exp. move 24h ±' + st.volForecast.m24h + '%');
+    if (stBits.length) planBlock += '<div class="hint">' + stBits.join(' · ') + '</div>';
     var explainBlock = r.explanation ? '<p class="explain-text">' + esc(r.explanation) + '</p>' : '';
 
     return '<div class="card">' +

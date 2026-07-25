@@ -12,6 +12,10 @@ const { runAlerts, formatScanMessage, scanKeyboard } = require('../services/aler
 const watchlist = require('../services/watchlistService');
 const { runBacktest } = require('../services/backtestService');
 const { getEdge } = require('../services/edgeService');
+const { riskOfRuin, suggestRisk } = require('../lib/riskOfRuin');
+const { getFearGreed } = require('../services/marketDataService');
+const { fetchKlines } = require('../lib/mexcClient');
+const { computeRegime } = require('../lib/setup');
 
 const BT_INTERVALS = ['Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
 
@@ -42,6 +46,8 @@ const HELP = [
   '/funding SYMBOL — funding &amp; positioning',
   '/backtest SYMBOL <i>[tf]</i> — full historical stats',
   '/edge SYMBOL <i>[tf]</i> — does it have an edge? (gates alerts)',
+  '/risk SYMBOL <i>[tf]</i> — risk of ruin &amp; safer risk %',
+  '/market — Fear &amp; Greed + BTC trend',
   '',
   '<i>Timeframes: 5m 15m 30m 1h 4h 1d — add one to /scan or /top, e.g. <code>/scan SOL/USDT 1h</code></i>',
   '',
@@ -154,7 +160,57 @@ async function handleCommand(text, chatId) {
     return send(`<b>${escapeHtml(disp)}</b> edge · ${tf}\nVerdict: <b>${mark}</b>\n${e.count} trades · win ${Math.round((e.winRate || 0) * 100)}% · expectancy ${e.avgR != null ? (e.avgR >= 0 ? '+' : '') + e.avgR + 'R' : '—'}\n\n<i>Alerts skip setups whose edge is proven negative.</i>`);
   }
 
+  if (cmd === '/risk') {
+    // Manual form: /risk 55 1.5 2  (winRate% payoffRatio risk%)
+    if (args.length >= 2 && /^\d+(\.\d+)?$/.test(args[0]) && !/[/_]/.test(args[0])) {
+      const wr = Number(args[0]) / 100;
+      const payoff = Number(args[1]);
+      const risk = (Number(args[2]) || 1) / 100;
+      const ror = riskOfRuin({ winRate: wr, payoffRatio: payoff, riskFraction: risk });
+      const sug = suggestRisk({ winRate: wr, payoffRatio: payoff });
+      return send(riskMsg('your inputs', wr, payoff, risk * 100, ror, sug));
+    }
+    // Symbol form: derive from the backtest.
+    const sym = toApiSymbol(args[0] || 'BTC_USDT');
+    const tf = (args[1] ? parseInterval(args[1]) : null) || 'Min60';
+    const bt = await runBacktest(sym, { interval: tf });
+    const s = bt.summary;
+    if (!s.count || s.winRate == null) return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> risk (${tf}): not enough backtest data.`);
+    const wr = s.winRate;
+    const payoff = Math.max(0.1, (s.avgR + (1 - wr)) / Math.max(0.01, wr)); // implied avg win in R (loss≈1R)
+    const risk = 0.01;
+    const ror = riskOfRuin({ winRate: wr, payoffRatio: payoff, riskFraction: risk });
+    const sug = suggestRisk({ winRate: wr, payoffRatio: payoff });
+    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> · ${tf} · ${s.count} backtested trades\n` + riskMsg(null, wr, payoff, 1, ror, sug));
+  }
+
+  if (cmd === '/market') {
+    const [fg, btc] = await Promise.all([
+      getFearGreed().catch(() => null),
+      fetchKlines('BTC_USDT', { interval: 'Min60' }).then((c) => computeRegime(c)).catch(() => null),
+    ]);
+    const lines = ['<b>🌍 Market context</b>'];
+    if (fg) lines.push(`Fear &amp; Greed: <b>${fg.value}</b> — ${escapeHtml(fg.classification)}${fg.stale ? ' <i>(cached)</i>' : ''}`);
+    else lines.push('Fear &amp; Greed: unavailable');
+    if (btc) lines.push(`BTC 1h trend: <b>${escapeHtml(btc)}</b>`);
+    lines.push('\n<i>Context only — not a trade signal.</i>');
+    return send(lines.join('\n'));
+  }
+
   return send('Unknown command.\n\n' + HELP);
+}
+
+function riskMsg(source, winRate, payoff, riskPct, ror, sug) {
+  if (!ror) return 'Could not compute risk of ruin from those inputs.';
+  const head = source ? `Based on ${source}:` : '';
+  return [
+    head,
+    `Win rate <b>${Math.round(winRate * 100)}%</b> · payoff <b>${payoff.toFixed(2)}R</b> · risk <b>${riskPct}%</b>`,
+    `Risk of ruin (−50%): <b>${ror.riskOfRuinPct}%</b>`,
+    `Avg max drawdown: ${ror.avgMaxDrawdownPct}% · worst: ${ror.worstDrawdownPct}%`,
+    `Suggested safer risk: <b>${sug}%</b> per trade`,
+    '\n<i>Monte-Carlo estimate from historical stats — not a guarantee.</i>',
+  ].filter(Boolean).join('\n');
 }
 
 /**

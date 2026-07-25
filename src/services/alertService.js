@@ -140,6 +140,8 @@ function formatSetupCard(r) {
     if (r.edge && r.edge.verdict) tail.push(edgeLabel(r.edge).replace(/^📈 /, ''));
     if (r.expiresInMin) tail.push(`expires ~${r.expiresInMin}m`);
     if (tail.length) out.push(tail.join(' · '));
+    const st = structureBits(r.structure);
+    if (st) out.push(`<i>${escapeHtml(st)}</i>`);
     if (r.explanation) out.push(`<i>${escapeHtml(r.explanation)}</i>`);
     return out;
   }
@@ -165,6 +167,17 @@ function scanKeyboard(out, { minScore = 0, limit = 6 } = {}) {
     return [{ text: `📐 Size ${toDisplaySymbol(r.symbol)}`, url }];
   });
   return { inline_keyboard: rows };
+}
+
+/** One compact line summarising market structure (value area / FVG / session / vol). */
+function structureBits(structure) {
+  if (!structure) return '';
+  const bits = [];
+  if (structure.volumeProfile) bits.push(structure.volumeProfile.location);
+  if (structure.fvg && structure.fvg.unfilled) bits.push(`${structure.fvg.unfilled} unfilled FVG`);
+  if (structure.session) bits.push(structure.session.name);
+  if (structure.volForecast) bits.push(`exp 24h ±${structure.volForecast.m24h}%`);
+  return bits.join(' · ');
 }
 
 /** Short label for a setup's historical edge. */

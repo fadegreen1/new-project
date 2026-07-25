@@ -6,6 +6,10 @@ const { positioningAdjust } = require('../lib/positioning');
 const { higherTimeframe, marketFilterAdjust, htfAdjust } = require('../lib/context');
 const { classifyRegime } = require('../lib/marketRegime');
 const { fakeoutProbability } = require('../lib/fakeout');
+const { computeVolumeProfile } = require('../lib/volumeProfile');
+const { detectFVGs } = require('../lib/fvg');
+const { currentSession } = require('../lib/session');
+const { forecastVolatility } = require('../lib/volatilityForecast');
 const { blendConfidence, gradeFor, deriveFactors } = require('../lib/confidence');
 const { entryZone, takeProfits, expiresInMin } = require('../lib/tradePlan');
 const { explainSetup } = require('../lib/explain');
@@ -92,6 +96,14 @@ async function scanSymbol(symbol, { interval = 'Min15', enabled, market } = {}) 
 
   const regimeDetail = classifyRegime(candles);
   const fakeout = fakeoutProbability(candles, { direction: analysis.direction });
+
+  // Market structure (all pure, on already-fetched candles)
+  const volumeProfile = computeVolumeProfile(candles);
+  const fvg = detectFVGs(candles);
+  const session = currentSession();
+  const volForecast = forecastVolatility(candles, interval);
+  const structure = { volumeProfile, fvg, session, volForecast };
+
   const factors = deriveFactors({
     direction: analysis.direction,
     withTrend: analysis.withTrend,
@@ -102,6 +114,7 @@ async function scanSymbol(symbol, { interval = 'Min15', enabled, market } = {}) 
     edge,
     regime: regimeDetail,
     fakeout,
+    structure,
   });
   const { confidence, contributions } = blendConfidence(factors);
   const grade = gradeFor(confidence, edge ? edge.verdict : 'unproven');
@@ -109,7 +122,7 @@ async function scanSymbol(symbol, { interval = 'Min15', enabled, market } = {}) 
     ? { entry: entryZone(analysis.lastPrice, analysis.atr, analysis.direction), takeProfits: takeProfits(analysis.lastPrice, analysis.atr, analysis.direction, confidence) }
     : null;
 
-  const enriched = { ...base, edge, confidence, contributions, grade, regimeDetail, fakeout, plan, expiresInMin: expiresInMin(interval) };
+  const enriched = { ...base, edge, confidence, contributions, grade, regimeDetail, fakeout, structure, plan, expiresInMin: expiresInMin(interval) };
   enriched.explanation = explainSetup(enriched);
   return enriched;
 }

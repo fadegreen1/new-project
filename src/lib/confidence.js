@@ -21,6 +21,7 @@ const WEIGHTS = {
   volatility: 0.06,   // volatility sanity
   fakeout: 0.12,      // fakeout resistance (1 - fakeout prob)
   regime: 0.06,       // regime fit
+  structure: 0.06,    // volume-profile location + fair-value-gap support
 };
 
 /**
@@ -57,7 +58,7 @@ function gradeFor(confidence, edgeVerdict) {
  * blend so the weighting math can be tested in isolation.
  */
 function deriveFactors(ctx) {
-  const { direction, withTrend, counterTrend, volumeConfirmed, context = {}, positioning = {}, edge, regime, fakeout } = ctx;
+  const { direction, withTrend, counterTrend, volumeConfirmed, context = {}, positioning = {}, edge, regime, fakeout, structure } = ctx;
   const f = {};
 
   f.trend = { label: 'Trend strength', value: withTrend ? 1 : counterTrend ? 0.15 : 0.55, note: withTrend ? 'with the trend' : counterTrend ? 'against the trend' : 'neutral trend' };
@@ -82,7 +83,25 @@ function deriveFactors(ctx) {
 
   f.regime = { label: 'Regime fit', value: regimeFit(regime, direction), note: regime ? regime.label : 'unknown' };
 
+  f.structure = { label: 'Market structure', value: structureValue(direction, structure), note: structure && structure.volumeProfile ? structure.volumeProfile.location : 'unknown' };
+
   return f;
+}
+
+function structureValue(direction, structure) {
+  if (!structure) return 0.55;
+  let v = 0.55;
+  const loc = structure.volumeProfile && structure.volumeProfile.location;
+  if (loc) {
+    if (direction === 'bullish') v = loc === 'above value' ? 0.75 : loc === 'inside value' ? 0.6 : 0.4;
+    else if (direction === 'bearish') v = loc === 'below value' ? 0.75 : loc === 'inside value' ? 0.6 : 0.4;
+  }
+  const fvg = structure.fvg;
+  if (fvg) {
+    if (direction === 'bullish' && fvg.nearestBelow) v = Math.min(1, v + 0.1); // support to fall back on
+    if (direction === 'bearish' && fvg.nearestAbove) v = Math.min(1, v + 0.1);
+  }
+  return v;
 }
 
 function fundingValue(p, direction) {
