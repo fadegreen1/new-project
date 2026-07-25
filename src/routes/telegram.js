@@ -217,9 +217,13 @@ async function handleCommand(text, chatId) {
     const tf = (args[1] ? parseInterval(args[1]) : null) || 'Min60';
     const e = await getEdge(sym, tf);
     const disp = toDisplaySymbol(sym);
-    if (e.verdict === 'unknown') return send(`<b>${escapeHtml(disp)}</b> edge (${tf}): couldn't compute (${escapeHtml(e.error || 'no data')}).`);
+    const edgeKb = { replyMarkup: { inline_keyboard: [
+      timeframeRow(`/edge ${sym}`),
+      [{ text: '📊 Backtest', callback_data: `/backtest ${sym} ${tf}` }, { text: '📡 Scan', callback_data: `/scan ${sym} ${tf}` }],
+    ] } };
+    if (e.verdict === 'unknown') return send(`🎯 <b>${escapeHtml(disp)}</b> edge (${tf}): couldn't compute (${escapeHtml(e.error || 'no data')}).`, edgeKb);
     const mark = e.verdict === 'positive' ? '✅ positive' : e.verdict === 'negative' ? '⚠️ negative' : 'unproven (little data)';
-    return send(`<b>${escapeHtml(disp)}</b> edge · ${tf}\nVerdict: <b>${mark}</b>\n${e.count} trades · win ${Math.round((e.winRate || 0) * 100)}% · expectancy ${e.avgR != null ? (e.avgR >= 0 ? '+' : '') + e.avgR + 'R' : '—'}\n\n<i>Alerts skip setups whose edge is proven negative.</i>`);
+    return send(`🎯 <b>${escapeHtml(disp)}</b> edge · ${tf}\n\nVerdict: <b>${mark}</b>\n${e.count} trades · win ${Math.round((e.winRate || 0) * 100)}% · expectancy ${e.avgR != null ? (e.avgR >= 0 ? '+' : '') + e.avgR + 'R' : '—'}\n\n<i>Alerts skip setups whose edge is proven negative.</i>`, edgeKb);
   }
 
   if (cmd === '/risk') {
@@ -257,9 +261,14 @@ async function handleCommand(text, chatId) {
     const m = await getMatrix(sym, direction);
     const tfLabel = { Min5: '5m', Min15: '15m', Min30: '30m', Min60: '1h', Hour4: '4h', Day1: '1D' };
     const icon = (t) => (t === 'up' ? '🟢 up' : t === 'down' ? '🔴 down' : t === 'range' ? '⚪️ range' : '– n/a');
-    const grid = m.rows.map((r) => `${tfLabel[r.tf] || r.tf}: ${icon(r.trend)}`).join('\n');
-    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> · multi-timeframe (${direction})\nAlignment: <b>${m.alignmentPct}%</b> (${m.agree}/${m.total})\n${grid}\n` +
-      (m.strongest ? `Strongest: ${tfLabel[m.strongest]} · ` : '') + (m.weakest ? `Weakest: ${tfLabel[m.weakest]}` : ''));
+    const grid = m.rows.map((r) => `${(tfLabel[r.tf] || r.tf).padEnd(3)}  ${icon(r.trend)}`).join('\n');
+    return send(`📈 <b>${escapeHtml(toDisplaySymbol(sym))}</b> · multi-timeframe (${direction})\n\nAlignment: <b>${m.alignmentPct}%</b> (${m.agree}/${m.total})\n\n${grid}\n\n` +
+      (m.strongest ? `Strongest: ${tfLabel[m.strongest]}` : '') + (m.weakest ? ` · Weakest: ${tfLabel[m.weakest]}` : ''),
+      { replyMarkup: { inline_keyboard: [
+        [{ text: '🟢 Long', callback_data: `/mtf ${sym} long` }, { text: '🔴 Short', callback_data: `/mtf ${sym} short` }],
+        timeframeRow(`/scan ${sym}`),
+        [{ text: '📊 Backtest', callback_data: `/backtest ${sym}` }, { text: '🎯 Edge', callback_data: `/edge ${sym}` }],
+      ] } });
   }
 
   if (cmd === '/corr') {
