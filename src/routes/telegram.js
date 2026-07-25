@@ -11,6 +11,7 @@ const { scanWatchlist } = require('../services/scanService');
 const { runAlerts, formatScanMessage, scanKeyboard } = require('../services/alertService');
 const watchlist = require('../services/watchlistService');
 const { runBacktest } = require('../services/backtestService');
+const { getEdge } = require('../services/edgeService');
 
 const BT_INTERVALS = ['Min15', 'Min30', 'Min60', 'Hour4', 'Day1'];
 
@@ -39,7 +40,8 @@ const HELP = [
   '<b>🔎 Lookups</b>',
   '/price SYMBOL — live price',
   '/funding SYMBOL — funding &amp; positioning',
-  '/backtest SYMBOL <i>[tf]</i> — historical edge (e.g. <code>/backtest BTC/USDT 1h</code>)',
+  '/backtest SYMBOL <i>[tf]</i> — full historical stats',
+  '/edge SYMBOL <i>[tf]</i> — does it have an edge? (gates alerts)',
   '',
   '<i>Timeframes: 5m 15m 30m 1h 4h 1d — add one to /scan or /top, e.g. <code>/scan SOL/USDT 1h</code></i>',
   '',
@@ -140,6 +142,16 @@ async function handleCommand(text, chatId) {
     const band = (k) => { const a = r.byScoreBand[k]; return a && a.count ? `${k.split(' ')[0]}: ${a.count} trades · ${Math.round((a.winRate || 0) * 100)}% win · ${a.avgR >= 0 ? '+' : ''}${a.avgR}R` : null; };
     const bands = [band('high (70-100)'), band('mid (45-69)'), band('low (0-44)')].filter(Boolean).join('\n');
     return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> backtest · ${tf} · ${r.bars} candles\nTrades <b>${s.count}</b> · win <b>${Math.round((s.winRate || 0) * 100)}%</b> · expectancy <b>${s.avgR >= 0 ? '+' : ''}${s.avgR}R</b>\n\n<i>By score band:</i>\n${escapeHtml(bands) || '—'}\n\n<i>Past data only — not a prediction.</i>`);
+  }
+
+  if (cmd === '/edge') {
+    const sym = toApiSymbol(args[0] || 'BTC_USDT');
+    const tf = (args[1] ? parseInterval(args[1]) : null) || 'Min60';
+    const e = await getEdge(sym, tf);
+    const disp = toDisplaySymbol(sym);
+    if (e.verdict === 'unknown') return send(`<b>${escapeHtml(disp)}</b> edge (${tf}): couldn't compute (${escapeHtml(e.error || 'no data')}).`);
+    const mark = e.verdict === 'positive' ? '✅ positive' : e.verdict === 'negative' ? '⚠️ negative' : 'unproven (little data)';
+    return send(`<b>${escapeHtml(disp)}</b> edge · ${tf}\nVerdict: <b>${mark}</b>\n${e.count} trades · win ${Math.round((e.winRate || 0) * 100)}% · expectancy ${e.avgR != null ? (e.avgR >= 0 ? '+' : '') + e.avgR + 'R' : '—'}\n\n<i>Alerts skip setups whose edge is proven negative.</i>`);
   }
 
   return send('Unknown command.\n\n' + HELP);

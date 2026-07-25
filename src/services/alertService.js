@@ -4,11 +4,15 @@ const { scanWatchlist } = require('./scanService');
 const telegram = require('../lib/telegram');
 const { escapeHtml } = require('../lib/telegram');
 const { toDisplaySymbol } = require('../lib/symbol');
+const { getEdge } = require('./edgeService');
 const { isDbReady } = require('../config/db');
 const AlertState = require('../models/AlertState');
 
 const COOLDOWN_MS = Number(process.env.ALERT_COOLDOWN_MS) || 4 * 60 * 60 * 1000; // 4h
 const MIN_SCORE = Number(process.env.ALERT_MIN_SCORE) || 55; // only alert strong setups
+// Backtest-gated alerts: suppress setups whose historical edge is proven
+// negative on that symbol/timeframe. Unproven (too little data) still alerts.
+const REQUIRE_EDGE = process.env.ALERT_REQUIRE_EDGE !== 'false'; // on by default
 const memFired = new Map(); // fallback dedup when Mongo is down: key -> ts
 
 /**
@@ -31,18 +35,28 @@ async function runAlerts(opts = {}) {
   // Only alert strong, directional setups — and only if we haven't already
   // alerted this symbol+direction within the cooldown. Dedup key is the
   // direction, so a persistent bullish setup isn't re-sent every run.
+  const requireEdge = opts.requireEdge != null ? opts.requireEdge : REQUIRE_EDGE;
   const fresh = [];
+  let gated = 0;
   for (const r of out.results) {
     if (r.score < minScore || r.direction === 'neutral') continue;
+
+    // Backtest gate: drop setups with a proven-negative historical edge.
+    let edge = null;
+    if (requireEdge) {
+      edge = await getEdge(r.symbol, interval).catch(() => null);
+      if (edge && edge.verdict === 'negative') { gated++; continue; }
+    }
+
     if (opts.force || (await shouldFire(r.symbol, interval, r.direction))) {
       await markFired(r.symbol, interval, r.direction);
-      fresh.push(r);
+      fresh.push(edge ? { ...r, edge } : r);
     }
   }
 
   const totalNew = fresh.length;
   if (!totalNew) {
-    return { sent: false, newSignals: 0, symbolsWithSignals: 0, scannedAt: out.scannedAt, minScore };
+    return { sent: false, newSignals: 0, symbolsWithSignals: 0, gated, scannedAt: out.scannedAt, minScore };
   }
 
   if (!telegram.isConfigured()) {
@@ -58,7 +72,7 @@ async function runAlerts(opts = {}) {
     parseMode: 'HTML',
     replyMarkup: scanKeyboard(payload),
   });
-  return { sent: true, newSignals: totalNew, symbolsWithSignals: fresh.length, scannedAt: out.scannedAt };
+  return { sent: true, newSignals: totalNew, symbolsWithSignals: fresh.length, gated, scannedAt: out.scannedAt };
 }
 
 async function shouldFire(symbol, interval, signalKey) {
@@ -121,6 +135,7 @@ function formatScanMessage(out, { title = '📡 Scan', minScore = 0 } = {}) {
         const dir = s.direction === 'bullish' ? '↑' : s.direction === 'bearish' ? '↓' : '•';
         lines.push(`   ${dir} ${escapeHtml(s.label)}`);
       }
+      if (r.edge && r.edge.verdict) lines.push(`   <i>${edgeLabel(r.edge)}</i>`);
       if (r.suggestedStop != null) lines.push(`   🎯 suggested stop ~<code>${fmtPrice(r.suggestedStop)}</code>`);
     }
   }
@@ -143,6 +158,15 @@ function scanKeyboard(out, { minScore = 0, limit = 6 } = {}) {
     return [{ text: `📐 Size ${toDisplaySymbol(r.symbol)}`, url }];
   });
   return { inline_keyboard: rows };
+}
+
+/** Short label for a setup's historical edge. */
+function edgeLabel(edge) {
+  if (!edge || !edge.verdict) return '';
+  if (edge.verdict === 'positive') return `📈 edge ✅ +${edge.avgR}R over ${edge.count} trades`;
+  if (edge.verdict === 'unproven') return `📈 edge: unproven (${edge.count || 0} trades)`;
+  if (edge.verdict === 'negative') return `📈 edge ⚠️ negative (${edge.avgR}R)`;
+  return '📈 edge: n/a';
 }
 
 function fmtPrice(n) {
