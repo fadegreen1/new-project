@@ -198,11 +198,25 @@ function scanKeyboard(out, { minScore = 0, limit = 4 } = {}) {
     row.push({ text: '🎯 Edge', callback_data: `/edge ${r.symbol} ${out.interval}` });
     rows.push(row);
   }
+  // Timeframe switcher — re-scan the same symbols on a tapped timeframe (falls
+  // back to the chat watchlist if the symbol list is too long for callback_data).
+  const syms = shown.map((r) => r.symbol).join(' ');
+  const scanPrefix = `/scan ${syms}`.length <= 52 && syms ? `/scan ${syms}` : '/scan';
+  rows.push(timeframeRow(scanPrefix));
+
   rows.push([
     { text: '🔄 Rescan', callback_data: `/scan ${out.interval}`.trim() },
     { text: '🌍 Market', callback_data: '/market' },
   ]);
   return { inline_keyboard: rows };
+}
+
+// Friendly timeframe labels; parseInterval understands these aliases.
+const TF_BUTTONS = ['5m', '15m', '30m', '1h', '4h', '1d'];
+
+/** A row of timeframe buttons that append the label to a command prefix. */
+function timeframeRow(prefix) {
+  return TF_BUTTONS.map((label) => ({ text: label, callback_data: `${prefix} ${label}`.trim() }));
 }
 
 /** Quick-action menu shown on /start and /help. */
@@ -244,4 +258,4 @@ function fmtPrice(n) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 
-module.exports = { runAlerts, formatScanMessage, scanKeyboard, mainMenuKeyboard };
+module.exports = { runAlerts, formatScanMessage, scanKeyboard, mainMenuKeyboard, timeframeRow };

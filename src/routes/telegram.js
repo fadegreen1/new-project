@@ -8,7 +8,7 @@ const { fetchTicker, fetchFundingRate } = require('../lib/mexcClient');
 const { classifyFunding } = require('../lib/positioning');
 const { toApiSymbol, toDisplaySymbol } = require('../lib/symbol');
 const { scanWatchlist } = require('../services/scanService');
-const { runAlerts, formatScanMessage, scanKeyboard, mainMenuKeyboard } = require('../services/alertService');
+const { runAlerts, formatScanMessage, scanKeyboard, mainMenuKeyboard, timeframeRow } = require('../services/alertService');
 const watchlist = require('../services/watchlistService');
 const { runBacktest } = require('../services/backtestService');
 const { getEdge } = require('../services/edgeService');
@@ -126,6 +126,7 @@ function symbolKeyboard(sym) {
   const rows = [
     [{ text: '📡 Scan', callback_data: `/scan ${sym}` }, { text: '📊 Backtest', callback_data: `/backtest ${sym}` }],
     [{ text: '🎯 Edge', callback_data: `/edge ${sym}` }, { text: '📈 MTF', callback_data: `/mtf ${sym}` }],
+    timeframeRow(`/scan ${sym}`), // one-tap: scan this symbol on any timeframe
   ];
   if (base) rows.push([{ text: '📐 Size on calculator', url: `${base}/?symbol=${encodeURIComponent(sym)}` }]);
   return { inline_keyboard: rows };
@@ -207,7 +208,8 @@ async function handleCommand(text, chatId) {
     const mc = r.monteCarlo
       ? `\n\n<i>Monte Carlo (${r.monteCarlo.sims} sims):</i>\nRobustness <b>${r.monteCarlo.robustnessPct}%</b> positive · expectancy ${r.monteCarlo.expectancyP5} to ${r.monteCarlo.expectancyP95}R (90% band) · worst drawdown ${r.monteCarlo.worstDrawdownR}R`
       : '';
-    return send(`<b>${escapeHtml(toDisplaySymbol(sym))}</b> backtest · ${tf} · ${r.bars} candles\nTrades <b>${s.count}</b> · win <b>${Math.round((s.winRate || 0) * 100)}%</b> · expectancy <b>${s.avgR >= 0 ? '+' : ''}${s.avgR}R</b>\n\n<i>By score band:</i>\n${escapeHtml(bands) || '—'}${mc}\n\n<i>Past data only — not a prediction.</i>`);
+    return send(`📊 <b>${escapeHtml(toDisplaySymbol(sym))}</b> backtest · ${tf} · ${r.bars} candles\n\nTrades <b>${s.count}</b> · win <b>${Math.round((s.winRate || 0) * 100)}%</b> · expectancy <b>${s.avgR >= 0 ? '+' : ''}${s.avgR}R</b>\n\n<i>By score band:</i>\n${escapeHtml(bands) || '—'}${mc}\n\n<i>Past data only — not a prediction.</i>`,
+      { replyMarkup: { inline_keyboard: [timeframeRow(`/backtest ${sym}`), [{ text: '🎯 Edge', callback_data: `/edge ${sym} ${tf}` }, { text: '📡 Scan', callback_data: `/scan ${sym} ${tf}` }]] } });
   }
 
   if (cmd === '/edge') {
